@@ -2,7 +2,7 @@
 // @name         Legendary Pulse
 // @namespace    https://margonem.pl/
 // @namespace    https://margonem.com/
-// @version      1.11.2
+// @version      1.11.28
 // @description  Notyfikator legend dla NI i SI
 // @author       Teriash
 // @updateURL    https://github.com/Teriash/legendary-pulse/raw/refs/heads/main/legendary-pulse.user.js
@@ -76,6 +76,11 @@
     customSound: "",
     customSoundVolume: 100,
     glowSize: 100,
+    pulseStyle: "normal",
+    borderAnimation: "aurora",
+    pulseSpeed: 200,
+    orbitSparkles: true,
+    sparklesOnly: true,
     widgetX: null,
     widgetY: null,
     accent: "#ffd35a",
@@ -257,6 +262,202 @@
       .lp-loot-glow .slot {
         animation: lp-item-slot-pulse 3.0s linear infinite !important;
         animation-delay: 0s !important;
+      }
+
+      :root { --lp-pulse-duration: 3s; --lp-pulse-direction: normal; --lp-pulse-easing: linear; }
+      #lp-screen-flash.active, .lp-loot-glow, .lp-loot-glow .slot,
+      .lp-loot-window-glow, #lp-si-loot-glow-overlay {
+        animation-duration: var(--lp-pulse-duration) !important;
+        animation-direction: var(--lp-pulse-direction) !important;
+        animation-timing-function: var(--lp-pulse-easing) !important;
+      }
+
+
+
+      @property --lp-travel-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+      @keyframes lp-travel-around { to { --lp-travel-angle: 360deg; } }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active {
+        animation: none !important;
+        opacity: 1 !important;
+        box-shadow: inset 0 0 calc(100px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map1) 42%, transparent), inset 0 0 calc(225px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map2) 24%, transparent) !important;
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow,
+      :root[data-lp-border-animation="travel"] #lp-si-loot-glow-overlay {
+        animation: none !important;
+        box-shadow: 0 0 calc(30px * var(--lp-glow-scale)) calc(6px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 58%, transparent), 0 0 calc(64px * var(--lp-glow-scale)) calc(13px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 30%, transparent) !important;
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-glow {
+        animation: none !important;
+        box-shadow: 0 0 calc(19px * var(--lp-glow-scale)) calc(4px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-item1) 70%, transparent) !important;
+        filter: drop-shadow(0 0 12px var(--lp-item2)) !important;
+      }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active::after,
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="travel"] #lp-si-loot-glow-overlay::after,
+      :root[data-lp-border-animation="travel"] .lp-loot-glow::after {
+        content: "";
+        position: absolute;
+        inset: -12px;
+        border-radius: inherit;
+        pointer-events: none;
+        box-sizing: border-box;
+        padding: 19px;
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 190deg, color-mix(in srgb, var(--lp-loot1) 20%, transparent) 230deg, var(--lp-loot2) 275deg, var(--lp-loot3) 300deg, color-mix(in srgb, var(--lp-loot4) 65%, transparent) 320deg, transparent 355deg);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        opacity: 1;
+        animation: lp-travel-around calc(var(--lp-pulse-duration, 3s) * 1.5) linear infinite !important;
+        z-index: 2;
+      }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active::after {
+        inset: 0;
+        border-radius: 0;
+        padding: calc(68px * var(--lp-glow-scale));
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 185deg, var(--lp-map1) 255deg, var(--lp-map2) 285deg, transparent 350deg);
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-glow::after {
+        inset: -7px;
+        padding: 11px;
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 190deg, var(--lp-item1) 255deg, var(--lp-item2) 290deg, transparent 350deg);
+      }
+
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow { position: relative; }
+
+      @property --lp-aurora-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+      @keyframes lp-aurora-flow { to { --lp-aurora-angle: 360deg; } }
+      @keyframes lp-aurora-breathe {
+        0%, 100% { opacity: .50; }
+        50% { opacity: 1; }
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active {
+        animation: none !important;
+        opacity: 1 !important;
+        box-shadow: inset 0 0 calc(115px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map1) 48%, transparent), inset 0 0 calc(255px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map2) 27%, transparent) !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay {
+        animation: none !important;
+        box-shadow: 0 0 calc(36px * var(--lp-glow-scale)) calc(8px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 65%, transparent), 0 0 calc(78px * var(--lp-glow-scale)) calc(17px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 34%, transparent) !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow {
+        animation: none !important;
+        box-shadow: 0 0 calc(25px * var(--lp-glow-scale)) calc(5px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-item1) 75%, transparent) !important;
+        filter: drop-shadow(0 0 calc(16px * var(--lp-glow-scale)) var(--lp-item2)) !important;
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after,
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after,
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        content: "";
+        position: absolute;
+        inset: -22px;
+        border-radius: inherit;
+        transform: translateZ(0);
+        box-sizing: border-box;
+        pointer-events: none;
+        padding: 0;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-loot1), var(--lp-loot2), var(--lp-loot3), var(--lp-loot4), var(--lp-loot1));
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 34%, rgba(0,0,0,.08) 52%, rgba(0,0,0,.64) 74%,
+          rgba(0,0,0,.75) 85%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 34%, rgba(0,0,0,.08) 52%, rgba(0,0,0,.64) 74%,
+          rgba(0,0,0,.75) 85%, transparent 100%);
+        filter: blur(calc(18px * var(--lp-glow-scale)));
+        opacity: .78;
+        animation:
+          lp-aurora-flow calc(var(--lp-pulse-duration, 3s) * 2.5) linear infinite,
+          lp-aurora-breathe calc(var(--lp-pulse-duration, 3s) * 1.3) ease-in-out infinite !important;
+        transform-origin: center center;
+        z-index: 2;
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after {
+        inset: 0;
+        border-radius: 0;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-map1), var(--lp-map2), var(--lp-map3), var(--lp-map4), var(--lp-map1));
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 38%, rgba(0,0,0,.06) 55%, rgba(0,0,0,.55) 77%,
+          rgba(0,0,0,.75) 90%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 38%, rgba(0,0,0,.06) 55%, rgba(0,0,0,.55) 77%,
+          rgba(0,0,0,.75) 90%, transparent 100%);
+        filter: blur(calc(35px * var(--lp-glow-scale)));
+        opacity: .72;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        inset: -12px;
+        border-radius: 12px;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-item1), var(--lp-item2), var(--lp-item3), var(--lp-item4), var(--lp-item1));
+        filter: blur(calc(9px * var(--lp-glow-scale)));
+        opacity: .85;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow { position: relative; }
+
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after {
+        filter: blur(calc(25px * var(--lp-glow-scale))) saturate(1.55) brightness(1.28);
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 28%, rgba(0,0,0,.06) 40%, rgba(0,0,0,.38) 57%,
+          rgba(0,0,0,.90) 77%, rgba(0,0,0,.96) 91%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 28%, rgba(0,0,0,.06) 40%, rgba(0,0,0,.38) 57%,
+          rgba(0,0,0,.90) 77%, rgba(0,0,0,.96) 91%, transparent 100%);
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after {
+        filter: blur(calc(15px * var(--lp-glow-scale))) saturate(1.45) brightness(1.18);
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        content: none !important;
+        display: none !important;
+        animation: none !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow {
+        box-shadow: none !important;
+        filter: none !important;
+      }
+
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after {
+        content: none !important;
+        display: none !important;
+      }
+      @keyframes lp-aurora-panel-halo {
+        0%, 100% {
+          opacity: .85;
+          box-shadow:
+            0 0 calc(9px * var(--lp-glow-scale)) calc(3px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 85%, transparent),
+            0 0 calc(22px * var(--lp-glow-scale)) calc(7px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 48%, transparent);
+        }
+        33.333% {
+          opacity: 1;
+          box-shadow:
+            0 0 calc(13px * var(--lp-glow-scale)) calc(4px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 94%, transparent),
+            0 0 calc(28px * var(--lp-glow-scale)) calc(9px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot3) 55%, transparent);
+        }
+        66.666% {
+          opacity: .9;
+          box-shadow:
+            0 0 calc(11px * var(--lp-glow-scale)) calc(3px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot3) 88%, transparent),
+            0 0 calc(25px * var(--lp-glow-scale)) calc(8px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot4) 50%, transparent);
+        }
+      }
+      #lp-ni-aurora-panel-glow {
+        position: absolute;
+        inset: 0;
+        display: none;
+        pointer-events: none;
+        z-index: 0;
+        border-radius: 6px;
+        background: transparent;
+        box-sizing: border-box;
+      }
+      :root[data-lp-border-animation="aurora"] #lp-ni-aurora-panel-glow {
+        animation: lp-aurora-panel-halo var(--lp-pulse-duration, 3s) linear infinite !important;
       }
 
       #lp-settings {
@@ -983,6 +1184,113 @@
     document.head.appendChild(style);
   }
 
+  function startOrbitSparks() {
+    if (document.getElementById("lp-orbit-sparks")) return;
+    const canvas = document.createElement("canvas");
+    canvas.id = "lp-orbit-sparks";
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;pointer-events:none;background:transparent;";
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    let frame = 0;
+    let last = 0;
+    const rgb = hex => {
+      const m = /^#([\da-f]{6})$/i.exec(hex || "");
+      return m ? [1,3,5].map(i => parseInt(m[1].slice(i-1,i+1),16)) : [120,215,255];
+    };
+    const rgba = (c,a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0,Math.min(1,a))})`;
+    function perimeter(x,y,w,h,pad,t) {
+      x-=pad; y-=pad; w+=pad*2; h+=pad*2;
+      const r = Math.min(14, w/5, h/5);
+      const horizontal = Math.max(1,w-2*r), vertical=Math.max(1,h-2*r);
+      const corner = Math.PI*r/2, total=2*(horizontal+vertical)+4*corner;
+      let d=((t%1)+1)%1*total;
+      const segments=[
+        [horizontal, u=>[x+r+u,y]],
+        [corner, u=>[x+w-r+r*Math.sin(u/r),y+r-r*Math.cos(u/r)]],
+        [vertical, u=>[x+w,y+r+u]],
+        [corner, u=>[x+w-r+r*Math.cos(u/r),y+h-r+r*Math.sin(u/r)]],
+        [horizontal, u=>[x+w-r-u,y+h]],
+        [corner, u=>[x+r-r*Math.sin(u/r),y+h-r+r*Math.cos(u/r)]],
+        [vertical, u=>[x,y+h-r-u]],
+        [corner, u=>[x+r-r*Math.cos(u/r),y+r-r*Math.sin(u/r)]]
+      ];
+      for (const [len,fn] of segments) { if (d<=len) return fn(d); d-=len; }
+      return [x+r,y];
+    }
+    function dot(x,y,c,r,a) {
+      const grad=ctx.createRadialGradient(x,y,0,x,y,r*4);
+      grad.addColorStop(0,rgba([255,255,255],a*.9));
+      grad.addColorStop(.15,rgba(c,a));
+      grad.addColorStop(.48,rgba(c,a*.24));
+      grad.addColorStop(1,rgba(c,0));
+      ctx.fillStyle=grad;ctx.beginPath();ctx.arc(x,y,r*4,0,Math.PI*2);ctx.fill();
+    }
+    function render(now) {
+      if (!canvas.isConnected) return;
+      frame=requestAnimationFrame(render);
+      if (now-last<30) return;
+      last=now;
+      const mode=state.settings.pulseStyle;
+      const active=state.settings.enabled && state.settings.orbitSparkles !== false;
+      const width=innerWidth,height=innerHeight;
+      if (canvas.width!==width || canvas.height!==height) {canvas.width=width;canvas.height=height;}
+      ctx.clearRect(0,0,width,height);
+      if (!active) return;
+      const targets=[];
+      const add=(selector,kind) => {
+        document.querySelectorAll(selector).forEach(el=>{
+          const rect=el.getBoundingClientRect();
+          if (rect.width>15 && rect.height>15 && rect.right>0 && rect.bottom>0 && rect.left<width && rect.top<height && getComputedStyle(el).display!=="none")
+            targets.push({rect,kind});
+        });
+      };
+      add("#lp-screen-flash.active","map");
+      add(".lp-loot-window-glow, #lp-si-loot-glow-overlay","loot");
+      add(".lp-loot-glow","item");
+      if (!targets.length) return;
+      const animatedPalette=getActivePaletteColors();
+      const staticMode=!!state.settings.staticColors || !state.settings.animateColors;
+      const sparkleColors=kind => {
+        if (!staticMode) return animatedPalette;
+        const selected=kind==="map" ? state.settings.mapColor : kind==="loot" ? state.settings.lootColor : state.settings.itemColor;
+        const fallback=kind==="map" ? "#ffd35a" : kind==="loot" ? "#ff9f1c" : "#c544ff";
+        return [selected || fallback];
+      };
+      const speed=Math.max(.4,Math.min(2,Number(state.settings.pulseSpeed||100)/100));
+      const scale=Math.max(.4,Math.min(2,Number(state.settings.glowSize||100)/100));
+      const tick=now*.00012*speed;
+      for (const {rect,kind} of targets.slice(0,12)) {
+        const palette=sparkleColors(kind);
+        const map=kind==="map";
+        const pad=(map?8:kind==="item"?8:13)*scale;
+        const n=map?125:kind==="item"?26:65;
+        const intensity=map?.85:1;
+        for(let j=0;j<n;j++) {
+          const seed=j*12.9898+(kind==="map"?1:kind==="loot"?2:3)*71.37;
+          const offset=(Math.sin(seed)*43758.5453)%1;
+          const pos=((offset+1)%1 + tick*(j%3===0?.015:j%3===1?-.011:.006));
+          const [x,y]=perimeter(rect.left,rect.top,rect.width,rect.height,pad+(j%5)*4*scale,pos);
+          const phase=now*.0032*speed+j*2.399;
+          const blink=Math.pow(Math.max(0,Math.sin(phase)),5);
+          if(blink<.025) continue;
+          const c=rgb(palette[j%palette.length]);
+          const size=(1.65+(j%5)*.48)*scale;
+          const alpha=Math.min(1,(.35+blink*.95)*intensity);
+          dot(x,y,c,size,alpha);
+          if(blink>.82 && j%4===0) {
+            ctx.strokeStyle=rgba(c,blink*.7*intensity);
+            ctx.lineWidth=Math.max(.7,scale*.85);
+            ctx.beginPath();ctx.moveTo(x-size*3.4,y);ctx.lineTo(x+size*3.4,y);
+            ctx.moveTo(x,y-size*3.4);ctx.lineTo(x,y+size*3.4);ctx.stroke();
+          }
+        }
+
+      }
+    }
+    frame=requestAnimationFrame(render);
+    state.orbitSparksCleanup=()=>{cancelAnimationFrame(frame);canvas.remove();};
+  }
+
   function createUi() {
     if (!document.getElementById("lp-screen-flash")) {
       const flash = document.createElement("div");
@@ -1038,6 +1346,16 @@
 
         <div class="lp-panel-body">
           ${checkboxRow("enabled", "Dodatek aktywny")}
+          <label class="lp-setting"><span>Tylko iskierki (bez wirujących animacji)</span>
+            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
+          </label>
+          <label class="lp-setting"><span>Animacja obramowania</span>
+            <select id="lp-border-animation" style="max-width:145px;background:#181723;color:white;border:1px solid #555;border-radius:5px;padding:5px">
+              <option value="travel">Wędrująca poświata</option>
+              <option value="aurora">Zorza świetlna</option>
+              <option value="classic">Klasyczne glow</option>
+            </select>
+          </label>
           ${checkboxRow("sound", "Dźwięk")}
           ${checkboxRow("burstAnimation", "Animacja wybuchu")}
           ${checkboxRow("screenShake", "Lekkie trzęsienie ekranu")}
@@ -1114,6 +1432,13 @@
             </div>
           </div>
 
+          <div class="lp-palette-section">
+            <div class="lp-palette-title">Szybkość przejścia kolorów</div>
+            <label class="lp-setting"><span>Szybkość</span>
+              <input id="lp-pulse-speed" type="range" min="40" max="200" step="10" value="${state.settings.pulseSpeed ?? 100}">
+              <span id="lp-pulse-speed-value">${state.settings.pulseSpeed ?? 100}%</span>
+            </label>
+          </div>
           <div class="lp-palette-section">
             <div class="lp-palette-title">Wielkość podświetleń</div>
             <label class="lp-setting">
@@ -1318,6 +1643,27 @@
         updateCssVars();
       });
 
+      panel.querySelector("#lp-orbit-sparkles")?.addEventListener("change", e => {
+        state.settings.orbitSparkles = e.target.checked;
+        saveSettings();
+        updatePulseAnimation();
+      });
+      const borderSelect = panel.querySelector("#lp-border-animation");
+      if (borderSelect) {
+        borderSelect.value = state.settings.borderAnimation || "aurora";
+        borderSelect.addEventListener("change", e => {
+          state.settings.borderAnimation = e.target.value;
+          saveSettings();
+          updateCssVars();
+        });
+      }
+      const pulseSpeedControl = panel.querySelector("#lp-pulse-speed");
+      pulseSpeedControl.addEventListener("input", e => {
+        state.settings.pulseSpeed = Math.max(40, Math.min(200, Number(e.target.value) || 100));
+        saveSettings();
+        updatePulseAnimation();
+      });
+
       const glowSizeControl = panel.querySelector("#lp-glow-size");
       const glowSizeLabel = panel.querySelector("#lp-glow-size-value");
 
@@ -1482,8 +1828,27 @@
     document.documentElement.style.setProperty("--lp-glow-intensity", String(glowIntensity));
   }
 
+  function updatePulseAnimation() {
+    const speed = Math.max(40, Math.min(200, Number(state.settings.pulseSpeed) || 100));
+    const root = document.documentElement;
+    root.style.setProperty("--lp-pulse-duration", `${(300 / speed).toFixed(2)}s`);
+    root.dataset.lpBorderMotion = "normal";
+    root.style.setProperty("--lp-pulse-direction", "normal");
+    root.style.setProperty("--lp-pulse-easing", "linear");
+    const sparkleToggle = document.getElementById("lp-orbit-sparkles");
+    if (sparkleToggle) sparkleToggle.checked = state.settings.orbitSparkles !== false;
+    const slider = document.getElementById("lp-pulse-speed");
+    if (slider) slider.value = String(speed);
+    const value = document.getElementById("lp-pulse-speed-value");
+    if (value) value.textContent = `${speed}%`;
+  }
+
   function updateCssVars() {
+    updatePulseAnimation();
     updateGlowSize();
+    document.documentElement.dataset.lpBorderAnimation = state.settings.borderAnimation || "aurora";
+    const borderSelect = document.getElementById("lp-border-animation");
+    if (borderSelect) borderSelect.value = state.settings.borderAnimation || "aurora";
     const palette = getActivePaletteColors();
 
     const uiAccent = state.settings.staticColors
@@ -2403,12 +2768,35 @@
   function showLootWindowGlow(lootWindow) {
     const borderWindow = getLootBorderWindow(lootWindow);
     if (!borderWindow) return;
-
-    borderWindow.style.setProperty("z-index", "2147483636", "important");
     borderWindow.classList.add("lp-loot-window-glow");
+    const panel = lootWindow.querySelector(".loot-item-wrapper") ||
+      lootWindow.querySelector('[class*="loot-item-wrapper-"]') ||
+      lootWindow.querySelector(".items-wrapper");
+    let overlay = document.getElementById("lp-ni-aurora-panel-glow");
+    if (!panel || !lootWindow.isConnected || state.settings.borderAnimation !== "aurora") {
+      overlay?.remove();
+      return;
+    }
+    // The glow belongs to the loot panel, so dragging moves both in the same frame.
+    if (getComputedStyle(panel).position === "static") {
+      panel.style.setProperty("position", "relative");
+      panel.dataset.lpAuroraPosition = "1";
+    }
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "lp-ni-aurora-panel-glow";
+    }
+    if (overlay.parentElement !== panel) panel.appendChild(overlay);
+    overlay.style.display = "block";
   }
 
   function hideLootWindowGlow() {
+    document.getElementById("lp-ni-aurora-panel-glow")?.remove();
+    document.querySelectorAll('[data-lp-aurora-position="1"]').forEach(panel => {
+      panel.style.removeProperty("position");
+      delete panel.dataset.lpAuroraPosition;
+    });
+    document.querySelectorAll(".lp-aurora-legend-panel").forEach(el => el.classList.remove("lp-aurora-legend-panel"));
     document.querySelectorAll(".lp-loot-window-glow").forEach(element => {
       element.classList.remove("lp-loot-window-glow");
       element.style.removeProperty("animation");
@@ -2419,6 +2807,7 @@
   }
 
   function stopLootTimedEffects() {
+    document.getElementById("lp-ni-aurora-panel-glow")?.remove();
     if (state.lootEffectTimer) {
       clearInterval(state.lootEffectTimer);
       state.lootEffectTimer = null;
@@ -2466,34 +2855,25 @@
 
   function restartLegendAnimationsTogether() {
     const flash = document.getElementById("lp-screen-flash");
-    const currentItem = window.__lpCurrentLegendItem || {};
-    const itemElement = findExactLegendLootElement(currentItem);
-    const lootWindow = itemElement?.closest?.(".loot-window") || null;
+    const lootWindow = findExactLegendLootElement(window.__lpCurrentLegendItem || {})?.closest?.(".loot-window") || null;
     const borderWindow = getLootBorderWindow(lootWindow);
+    const itemElement = findExactLegendLootElement(window.__lpCurrentLegendItem || {});
     const slot = itemElement?.querySelector?.(".slot");
+    const overlay = document.getElementById("lp-si-loot-glow-overlay");
+    const targets = [
+      [flash?.classList.contains("active") ? flash : null, "lp-screen-pulse"],
+      [borderWindow?.classList.contains("lp-loot-window-glow") ? borderWindow : null, "lp-loot-window-pulse"],
+      [overlay?.isConnected ? overlay : null, "lp-loot-window-pulse"],
+      [itemElement?.classList.contains("lp-loot-glow") ? itemElement : null, "lp-item-pulse"],
+      [itemElement?.classList.contains("lp-loot-glow") ? slot : null, "lp-item-slot-pulse"]
+    ].filter(([el]) => !!el);
 
-    const animated = [flash, borderWindow, itemElement, slot].filter(Boolean);
-
-    for (const element of animated) {
-      element.style.animation = "none";
-    }
-
+    for (const [el] of targets) el.style.setProperty("animation", "none", "important");
     void document.body.offsetWidth;
-
-    if (flash?.classList.contains("active")) {
-      flash.style.animation = "lp-screen-pulse 3.0s linear infinite";
-    }
-
-    if (borderWindow?.classList.contains("lp-loot-window-glow")) {
-      borderWindow.style.animation = "lp-loot-window-pulse 3.0s linear infinite";
-    }
-
-    if (itemElement?.classList.contains("lp-loot-glow")) {
-      itemElement.style.animation = "lp-item-pulse 3.0s linear infinite";
-    }
-
-    if (slot && itemElement?.classList.contains("lp-loot-glow")) {
-      slot.style.animation = "lp-item-slot-pulse 3.0s linear infinite";
+    for (const [el, original] of targets) {
+      const name = original;
+      el.style.setProperty("animation", `${name} var(--lp-pulse-duration, 3s) linear infinite`, "important");
+      el.style.setProperty("animation-delay", "0s", "important");
     }
   }
 
@@ -2561,7 +2941,10 @@
           }
         }
 
-        hideLootWindowGlow();
+        const currentBorder = getLootBorderWindow(lootWindow);
+        if (currentBorder && !currentBorder.classList.contains("lp-loot-window-glow")) {
+          hideLootWindowGlow();
+        }
         showLootWindowGlow(lootWindow);
 
         if (state.settings.itemGlow) {
@@ -3264,6 +3647,7 @@
   }
 
   function destroy() {
+    state.orbitSparksCleanup?.();
     stopCurrentLegendSound();
     removeTestLootWindow();
     stopLootTimedEffects();
@@ -3308,12 +3692,13 @@
     injectStyles();
     createUi();
     initLootWindowActionWatcher();
+    startOrbitSparks();
     updateCssVars();
     bindKeys();
     startScanner();
 
     pageWindow.LegendaryPulse = {
-      version: "1.9.5",
+      version: "1.11.11",
       settings: state.settings,
       notifyTest: () => runLootWindowTest(),
       clanTest: () => {
@@ -3423,6 +3808,11 @@
     customSound: "",
     customSoundVolume: 100,
     glowSize: 100,
+    pulseStyle: "normal",
+    borderAnimation: "aurora",
+    pulseSpeed: 200,
+    orbitSparkles: true,
+    sparklesOnly: true,
     widgetX: null,
     widgetY: null,
     accent: "#ffd35a",
@@ -3609,6 +3999,234 @@
       .lp-loot-glow .slot {
         animation: lp-item-slot-pulse 3.0s linear infinite !important;
         animation-delay: 0s !important;
+      }
+
+      :root { --lp-pulse-duration: 3s; --lp-pulse-direction: normal; --lp-pulse-easing: linear; }
+      #lp-screen-flash.active, .lp-loot-glow, .lp-loot-glow .slot,
+      .lp-loot-window-glow, #lp-si-loot-glow-overlay {
+        animation-duration: var(--lp-pulse-duration) !important;
+        animation-direction: var(--lp-pulse-direction) !important;
+        animation-timing-function: var(--lp-pulse-easing) !important;
+      }
+
+
+
+      @property --lp-travel-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+      @keyframes lp-travel-around { to { --lp-travel-angle: 360deg; } }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active {
+        animation: none !important;
+        opacity: 1 !important;
+        box-shadow: inset 0 0 calc(100px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map1) 42%, transparent), inset 0 0 calc(225px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map2) 24%, transparent) !important;
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow,
+      :root[data-lp-border-animation="travel"] #lp-si-loot-glow-overlay {
+        animation: none !important;
+        box-shadow: 0 0 calc(30px * var(--lp-glow-scale)) calc(6px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 58%, transparent), 0 0 calc(64px * var(--lp-glow-scale)) calc(13px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 30%, transparent) !important;
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-glow {
+        animation: none !important;
+        box-shadow: 0 0 calc(19px * var(--lp-glow-scale)) calc(4px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-item1) 70%, transparent) !important;
+        filter: drop-shadow(0 0 12px var(--lp-item2)) !important;
+      }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active::after,
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="travel"] #lp-si-loot-glow-overlay::after,
+      :root[data-lp-border-animation="travel"] .lp-loot-glow::after {
+        content: "";
+        position: absolute;
+        inset: -12px;
+        border-radius: inherit;
+        pointer-events: none;
+        box-sizing: border-box;
+        padding: 19px;
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 190deg, color-mix(in srgb, var(--lp-loot1) 20%, transparent) 230deg, var(--lp-loot2) 275deg, var(--lp-loot3) 300deg, color-mix(in srgb, var(--lp-loot4) 65%, transparent) 320deg, transparent 355deg);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        opacity: 1;
+        animation: lp-travel-around calc(var(--lp-pulse-duration, 3s) * 1.5) linear infinite !important;
+        z-index: 2;
+      }
+      :root[data-lp-border-animation="travel"] #lp-screen-flash.active::after {
+        inset: 0;
+        border-radius: 0;
+        padding: calc(68px * var(--lp-glow-scale));
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 185deg, var(--lp-map1) 255deg, var(--lp-map2) 285deg, transparent 350deg);
+      }
+      :root[data-lp-border-animation="travel"] .lp-loot-glow::after {
+        inset: -7px;
+        padding: 11px;
+        background: conic-gradient(from var(--lp-travel-angle), transparent 0deg, transparent 190deg, var(--lp-item1) 255deg, var(--lp-item2) 290deg, transparent 350deg);
+      }
+
+      :root[data-lp-border-animation="travel"] .lp-loot-window-glow { position: relative; }
+
+      @property --lp-aurora-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+      @keyframes lp-aurora-flow { to { --lp-aurora-angle: 360deg; } }
+      @keyframes lp-aurora-breathe {
+        0%, 100% { opacity: .50; }
+        50% { opacity: 1; }
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active {
+        animation: none !important;
+        opacity: 1 !important;
+        box-shadow: inset 0 0 calc(115px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map1) 48%, transparent), inset 0 0 calc(255px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-map2) 27%, transparent) !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay {
+        animation: none !important;
+        box-shadow: 0 0 calc(36px * var(--lp-glow-scale)) calc(8px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 65%, transparent), 0 0 calc(78px * var(--lp-glow-scale)) calc(17px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 34%, transparent) !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow {
+        animation: none !important;
+        box-shadow: 0 0 calc(25px * var(--lp-glow-scale)) calc(5px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-item1) 75%, transparent) !important;
+        filter: drop-shadow(0 0 calc(16px * var(--lp-glow-scale)) var(--lp-item2)) !important;
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after,
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after,
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        content: "";
+        position: absolute;
+        inset: -22px;
+        border-radius: inherit;
+        transform: translateZ(0);
+        box-sizing: border-box;
+        pointer-events: none;
+        padding: 0;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-loot1), var(--lp-loot2), var(--lp-loot3), var(--lp-loot4), var(--lp-loot1));
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 34%, rgba(0,0,0,.08) 52%, rgba(0,0,0,.64) 74%,
+          rgba(0,0,0,.75) 85%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 34%, rgba(0,0,0,.08) 52%, rgba(0,0,0,.64) 74%,
+          rgba(0,0,0,.75) 85%, transparent 100%);
+        filter: blur(calc(18px * var(--lp-glow-scale)));
+        opacity: .78;
+        animation:
+          lp-aurora-flow calc(var(--lp-pulse-duration, 3s) * 2.5) linear infinite,
+          lp-aurora-breathe calc(var(--lp-pulse-duration, 3s) * 1.3) ease-in-out infinite !important;
+        transform-origin: center center;
+        z-index: 2;
+      }
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after {
+        inset: 0;
+        border-radius: 0;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-map1), var(--lp-map2), var(--lp-map3), var(--lp-map4), var(--lp-map1));
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 38%, rgba(0,0,0,.06) 55%, rgba(0,0,0,.55) 77%,
+          rgba(0,0,0,.75) 90%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 38%, rgba(0,0,0,.06) 55%, rgba(0,0,0,.55) 77%,
+          rgba(0,0,0,.75) 90%, transparent 100%);
+        filter: blur(calc(35px * var(--lp-glow-scale)));
+        opacity: .72;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        inset: -12px;
+        border-radius: 12px;
+        background: conic-gradient(from var(--lp-aurora-angle),
+          var(--lp-item1), var(--lp-item2), var(--lp-item3), var(--lp-item4), var(--lp-item1));
+        filter: blur(calc(9px * var(--lp-glow-scale)));
+        opacity: .85;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow { position: relative; }
+
+      :root[data-lp-border-animation="aurora"] #lp-screen-flash.active::after {
+        filter: blur(calc(25px * var(--lp-glow-scale))) saturate(1.55) brightness(1.28);
+        -webkit-mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 28%, rgba(0,0,0,.06) 40%, rgba(0,0,0,.38) 57%,
+          rgba(0,0,0,.90) 77%, rgba(0,0,0,.96) 91%, transparent 100%);
+        mask-image: radial-gradient(ellipse farthest-side at center,
+          transparent 28%, rgba(0,0,0,.06) 40%, rgba(0,0,0,.38) 57%,
+          rgba(0,0,0,.90) 77%, rgba(0,0,0,.96) 91%, transparent 100%);
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after {
+        filter: blur(calc(15px * var(--lp-glow-scale))) saturate(1.45) brightness(1.18);
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow::after {
+        content: none !important;
+        display: none !important;
+        animation: none !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-loot-glow {
+        box-shadow: none !important;
+        filter: none !important;
+      }
+
+      :root[data-lp-border-animation="aurora"] .lp-loot-window-glow::after,
+      :root[data-lp-border-animation="aurora"] #lp-si-loot-glow-overlay::after {
+        content: none !important;
+        display: none !important;
+      }
+      :root[data-lp-border-animation="aurora"] .lp-aurora-legend-panel {
+        position: relative;
+        isolation: isolate;
+        overflow: visible !important;
+      }
+      @keyframes lp-aurora-panel-halo {
+        0%, 100% {
+          opacity: .85;
+          box-shadow:
+            0 0 calc(9px * var(--lp-glow-scale)) calc(3px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot1) 85%, transparent),
+            0 0 calc(22px * var(--lp-glow-scale)) calc(7px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 48%, transparent);
+        }
+        33.333% {
+          opacity: 1;
+          box-shadow:
+            0 0 calc(13px * var(--lp-glow-scale)) calc(4px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot2) 94%, transparent),
+            0 0 calc(28px * var(--lp-glow-scale)) calc(9px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot3) 55%, transparent);
+        }
+        66.666% {
+          opacity: .9;
+          box-shadow:
+            0 0 calc(11px * var(--lp-glow-scale)) calc(3px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot3) 88%, transparent),
+            0 0 calc(25px * var(--lp-glow-scale)) calc(8px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot4) 50%, transparent);
+        }
+      }
+      :root[data-lp-border-animation="aurora"] .lp-aurora-legend-panel::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: -1;
+        background: transparent;
+        animation: lp-aurora-panel-halo var(--lp-pulse-duration, 3s) linear infinite !important;
+      }
+
+
+      :root[data-lp-border-animation="aurora"] .loot-window,
+      :root[data-lp-border-animation="aurora"] .loot-window .content,
+      :root[data-lp-border-animation="aurora"] .loot-window .inner-content,
+      :root[data-lp-border-animation="aurora"] .loot-window .items-wrapper {
+        overflow: visible !important;
+      }
+      :root[data-lp-border-animation="aurora"] .loot-window .lp-aurora-legend-panel {
+        position: relative !important;
+        isolation: isolate;
+        overflow: visible !important;
+        border-radius: 5px;
+        opacity: 1 !important;
+        animation: none !important;
+      }
+      :root[data-lp-border-animation="aurora"] .loot-window .lp-aurora-legend-panel::before {
+        content: "" !important;
+        display: block !important;
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 0;
+        animation: lp-aurora-panel-halo var(--lp-pulse-duration, 3s) linear infinite !important;
+      }
+      :root[data-lp-border-animation="aurora"] .loot-window .lp-aurora-legend-panel > * {
+        position: relative;
+        z-index: 1;
       }
 
       #lp-settings {
@@ -4382,6 +5000,113 @@
     document.head.appendChild(style);
   }
 
+  function startOrbitSparks() {
+    if (document.getElementById("lp-orbit-sparks")) return;
+    const canvas = document.createElement("canvas");
+    canvas.id = "lp-orbit-sparks";
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;pointer-events:none;background:transparent;";
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    let frame = 0;
+    let last = 0;
+    const rgb = hex => {
+      const m = /^#([\da-f]{6})$/i.exec(hex || "");
+      return m ? [1,3,5].map(i => parseInt(m[1].slice(i-1,i+1),16)) : [120,215,255];
+    };
+    const rgba = (c,a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0,Math.min(1,a))})`;
+    function perimeter(x,y,w,h,pad,t) {
+      x-=pad; y-=pad; w+=pad*2; h+=pad*2;
+      const r = Math.min(14, w/5, h/5);
+      const horizontal = Math.max(1,w-2*r), vertical=Math.max(1,h-2*r);
+      const corner = Math.PI*r/2, total=2*(horizontal+vertical)+4*corner;
+      let d=((t%1)+1)%1*total;
+      const segments=[
+        [horizontal, u=>[x+r+u,y]],
+        [corner, u=>[x+w-r+r*Math.sin(u/r),y+r-r*Math.cos(u/r)]],
+        [vertical, u=>[x+w,y+r+u]],
+        [corner, u=>[x+w-r+r*Math.cos(u/r),y+h-r+r*Math.sin(u/r)]],
+        [horizontal, u=>[x+w-r-u,y+h]],
+        [corner, u=>[x+r-r*Math.sin(u/r),y+h-r+r*Math.cos(u/r)]],
+        [vertical, u=>[x,y+h-r-u]],
+        [corner, u=>[x+r-r*Math.cos(u/r),y+r-r*Math.sin(u/r)]]
+      ];
+      for (const [len,fn] of segments) { if (d<=len) return fn(d); d-=len; }
+      return [x+r,y];
+    }
+    function dot(x,y,c,r,a) {
+      const grad=ctx.createRadialGradient(x,y,0,x,y,r*4);
+      grad.addColorStop(0,rgba([255,255,255],a*.9));
+      grad.addColorStop(.15,rgba(c,a));
+      grad.addColorStop(.48,rgba(c,a*.24));
+      grad.addColorStop(1,rgba(c,0));
+      ctx.fillStyle=grad;ctx.beginPath();ctx.arc(x,y,r*4,0,Math.PI*2);ctx.fill();
+    }
+    function render(now) {
+      if (!canvas.isConnected) return;
+      frame=requestAnimationFrame(render);
+      if (now-last<30) return;
+      last=now;
+      const mode=state.settings.pulseStyle;
+      const active=state.settings.enabled && state.settings.orbitSparkles !== false;
+      const width=innerWidth,height=innerHeight;
+      if (canvas.width!==width || canvas.height!==height) {canvas.width=width;canvas.height=height;}
+      ctx.clearRect(0,0,width,height);
+      if (!active) return;
+      const targets=[];
+      const add=(selector,kind) => {
+        document.querySelectorAll(selector).forEach(el=>{
+          const rect=el.getBoundingClientRect();
+          if (rect.width>15 && rect.height>15 && rect.right>0 && rect.bottom>0 && rect.left<width && rect.top<height && getComputedStyle(el).display!=="none")
+            targets.push({rect,kind});
+        });
+      };
+      add("#lp-screen-flash.active","map");
+      add(".lp-loot-window-glow, #lp-si-loot-glow-overlay","loot");
+      add(".lp-loot-glow","item");
+      if (!targets.length) return;
+      const animatedPalette=getActivePaletteColors();
+      const staticMode=!!state.settings.staticColors || !state.settings.animateColors;
+      const sparkleColors=kind => {
+        if (!staticMode) return animatedPalette;
+        const selected=kind==="map" ? state.settings.mapColor : kind==="loot" ? state.settings.lootColor : state.settings.itemColor;
+        const fallback=kind==="map" ? "#ffd35a" : kind==="loot" ? "#ff9f1c" : "#c544ff";
+        return [selected || fallback];
+      };
+      const speed=Math.max(.4,Math.min(2,Number(state.settings.pulseSpeed||100)/100));
+      const scale=Math.max(.4,Math.min(2,Number(state.settings.glowSize||100)/100));
+      const tick=now*.00012*speed;
+      for (const {rect,kind} of targets.slice(0,12)) {
+        const palette=sparkleColors(kind);
+        const map=kind==="map";
+        const pad=(map?8:kind==="item"?8:13)*scale;
+        const n=map?125:kind==="item"?26:65;
+        const intensity=map?.85:1;
+        for(let j=0;j<n;j++) {
+          const seed=j*12.9898+(kind==="map"?1:kind==="loot"?2:3)*71.37;
+          const offset=(Math.sin(seed)*43758.5453)%1;
+          const pos=((offset+1)%1 + tick*(j%3===0?.015:j%3===1?-.011:.006));
+          const [x,y]=perimeter(rect.left,rect.top,rect.width,rect.height,pad+(j%5)*4*scale,pos);
+          const phase=now*.0032*speed+j*2.399;
+          const blink=Math.pow(Math.max(0,Math.sin(phase)),5);
+          if(blink<.025) continue;
+          const c=rgb(palette[j%palette.length]);
+          const size=(1.65+(j%5)*.48)*scale;
+          const alpha=Math.min(1,(.35+blink*.95)*intensity);
+          dot(x,y,c,size,alpha);
+          if(blink>.82 && j%4===0) {
+            ctx.strokeStyle=rgba(c,blink*.7*intensity);
+            ctx.lineWidth=Math.max(.7,scale*.85);
+            ctx.beginPath();ctx.moveTo(x-size*3.4,y);ctx.lineTo(x+size*3.4,y);
+            ctx.moveTo(x,y-size*3.4);ctx.lineTo(x,y+size*3.4);ctx.stroke();
+          }
+        }
+
+      }
+    }
+    frame=requestAnimationFrame(render);
+    state.orbitSparksCleanup=()=>{cancelAnimationFrame(frame);canvas.remove();};
+  }
+
   function createUi() {
     if (!document.getElementById("lp-screen-flash")) {
       const flash = document.createElement("div");
@@ -4442,6 +5167,16 @@
 
         <div class="lp-panel-body">
           ${checkboxRow("enabled", "Dodatek aktywny")}
+          <label class="lp-setting"><span>Tylko iskierki (bez wirujących animacji)</span>
+            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
+          </label>
+          <label class="lp-setting"><span>Animacja obramowania</span>
+            <select id="lp-border-animation" style="max-width:145px;background:#181723;color:white;border:1px solid #555;border-radius:5px;padding:5px">
+              <option value="travel">Wędrująca poświata</option>
+              <option value="aurora">Zorza świetlna</option>
+              <option value="classic">Klasyczne glow</option>
+            </select>
+          </label>
           ${checkboxRow("sound", "Dźwięk")}
           ${checkboxRow("burstAnimation", "Animacja wybuchu")}
           ${checkboxRow("screenShake", "Lekkie trzęsienie ekranu")}
@@ -4518,6 +5253,13 @@
             </div>
           </div>
 
+          <div class="lp-palette-section">
+            <div class="lp-palette-title">Szybkość przejścia kolorów</div>
+            <label class="lp-setting"><span>Szybkość</span>
+              <input id="lp-pulse-speed" type="range" min="40" max="200" step="10" value="${state.settings.pulseSpeed ?? 100}">
+              <span id="lp-pulse-speed-value">${state.settings.pulseSpeed ?? 100}%</span>
+            </label>
+          </div>
           <div class="lp-palette-section">
             <div class="lp-palette-title">Wielkość podświetleń</div>
             <label class="lp-setting">
@@ -4722,6 +5464,27 @@
         updateCssVars();
       });
 
+      panel.querySelector("#lp-orbit-sparkles")?.addEventListener("change", e => {
+        state.settings.orbitSparkles = e.target.checked;
+        saveSettings();
+        updatePulseAnimation();
+      });
+      const borderSelect = panel.querySelector("#lp-border-animation");
+      if (borderSelect) {
+        borderSelect.value = state.settings.borderAnimation || "aurora";
+        borderSelect.addEventListener("change", e => {
+          state.settings.borderAnimation = e.target.value;
+          saveSettings();
+          updateCssVars();
+        });
+      }
+      const pulseSpeedControl = panel.querySelector("#lp-pulse-speed");
+      pulseSpeedControl.addEventListener("input", e => {
+        state.settings.pulseSpeed = Math.max(40, Math.min(200, Number(e.target.value) || 100));
+        saveSettings();
+        updatePulseAnimation();
+      });
+
       const glowSizeControl = panel.querySelector("#lp-glow-size");
       const glowSizeLabel = panel.querySelector("#lp-glow-size-value");
 
@@ -4886,8 +5649,27 @@
     document.documentElement.style.setProperty("--lp-glow-intensity", String(glowIntensity));
   }
 
+  function updatePulseAnimation() {
+    const speed = Math.max(40, Math.min(200, Number(state.settings.pulseSpeed) || 100));
+    const root = document.documentElement;
+    root.style.setProperty("--lp-pulse-duration", `${(300 / speed).toFixed(2)}s`);
+    root.dataset.lpBorderMotion = "normal";
+    root.style.setProperty("--lp-pulse-direction", "normal");
+    root.style.setProperty("--lp-pulse-easing", "linear");
+    const sparkleToggle = document.getElementById("lp-orbit-sparkles");
+    if (sparkleToggle) sparkleToggle.checked = state.settings.orbitSparkles !== false;
+    const slider = document.getElementById("lp-pulse-speed");
+    if (slider) slider.value = String(speed);
+    const value = document.getElementById("lp-pulse-speed-value");
+    if (value) value.textContent = `${speed}%`;
+  }
+
   function updateCssVars() {
+    updatePulseAnimation();
     updateGlowSize();
+    document.documentElement.dataset.lpBorderAnimation = state.settings.borderAnimation || "aurora";
+    const borderSelect = document.getElementById("lp-border-animation");
+    if (borderSelect) borderSelect.value = state.settings.borderAnimation || "aurora";
     const palette = getActivePaletteColors();
 
     const uiAccent = state.settings.staticColors
@@ -5862,14 +6644,20 @@
       overlay.style.width = `${rect.width}px`;
       overlay.style.height = `${rect.height}px`;
       overlay.style.display = rect.width > 0 && rect.height > 0 ? "block" : "none";
+      lootWindow.querySelectorAll(".lp-aurora-legend-panel").forEach(el => el.classList.remove("lp-aurora-legend-panel"));
+      const innerPanel = lootWindow.querySelector(".loot-wrapper") || lootWindow.querySelector(".loot");
+      innerPanel?.classList.add("lp-aurora-legend-panel");
       return;
     }
 
     borderWindow.style.setProperty("z-index", "2147483636", "important");
     borderWindow.classList.add("lp-loot-window-glow");
+    const innerPanel = lootWindow.querySelector(".loot-item-wrapper") || lootWindow.querySelector("[class*=\"loot-item-wrapper-\"]") || lootWindow.querySelector(".items-wrapper");
+    innerPanel?.classList.add("lp-aurora-legend-panel");
   }
 
   function hideLootWindowGlow() {
+    document.querySelectorAll(".lp-aurora-legend-panel").forEach(el => el.classList.remove("lp-aurora-legend-panel"));
     document.getElementById("lp-si-loot-glow-overlay")?.remove();
     document.querySelectorAll(".lp-loot-window-glow").forEach(element => {
       element.classList.remove("lp-loot-window-glow");
@@ -5934,29 +6722,21 @@
     const borderWindow = getLootBorderWindow(lootWindow);
     const itemElement = findLootItemElement(window.__lpCurrentLegendItem || {});
     const slot = itemElement?.querySelector?.(".slot");
+    const overlay = document.getElementById("lp-si-loot-glow-overlay");
+    const targets = [
+      [flash?.classList.contains("active") ? flash : null, "lp-screen-pulse"],
+      [borderWindow?.classList.contains("lp-loot-window-glow") ? borderWindow : null, "lp-loot-window-pulse"],
+      [overlay?.isConnected ? overlay : null, "lp-loot-window-pulse"],
+      [itemElement?.classList.contains("lp-loot-glow") ? itemElement : null, "lp-item-pulse"],
+      [itemElement?.classList.contains("lp-loot-glow") ? slot : null, "lp-item-slot-pulse"]
+    ].filter(([el]) => !!el);
 
-    const animated = [flash, borderWindow, itemElement, slot].filter(Boolean);
-
-    for (const element of animated) {
-      element.style.animation = "none";
-    }
-
+    for (const [el] of targets) el.style.setProperty("animation", "none", "important");
     void document.body.offsetWidth;
-
-    if (flash?.classList.contains("active")) {
-      flash.style.animation = "lp-screen-pulse 3.0s linear infinite";
-    }
-
-    if (borderWindow?.classList.contains("lp-loot-window-glow") && !isOldInterface()) {
-      borderWindow.style.animation = "lp-loot-window-pulse 3.0s linear infinite";
-    }
-
-    if (itemElement?.classList.contains("lp-loot-glow")) {
-      itemElement.style.animation = "lp-item-pulse 3.0s linear infinite";
-    }
-
-    if (slot && itemElement?.classList.contains("lp-loot-glow")) {
-      slot.style.animation = "lp-item-slot-pulse 3.0s linear infinite";
+    for (const [el, original] of targets) {
+      const name = original;
+      el.style.setProperty("animation", `${name} var(--lp-pulse-duration, 3s) linear infinite`, "important");
+      el.style.setProperty("animation-delay", "0s", "important");
     }
   }
 
@@ -6611,6 +7391,7 @@
   }
 
   function destroy() {
+    state.orbitSparksCleanup?.();
     stopCurrentLegendSound();
     removeTestLootWindow();
     stopLootTimedEffects();
@@ -6655,12 +7436,13 @@
     injectStyles();
     createUi();
     initLootWindowActionWatcher();
+    startOrbitSparks();
     updateCssVars();
     bindKeys();
     startScanner();
 
     pageWindow.LegendaryPulse = {
-      version: "1.9.5",
+      version: "1.11.11",
       settings: state.settings,
       notifyTest: () => runLootWindowTest(),
       clanTest: () => {
