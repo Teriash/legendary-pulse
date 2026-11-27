@@ -2,7 +2,7 @@
 // @name         Legendary Pulse
 // @namespace    https://margonem.pl/
 // @namespace    https://margonem.com/
-// @version      1.11.59
+// @version      1.11.61
 // @description  Notyfikator legend dla NI i SI
 // @author       Teriash
 // @updateURL    https://github.com/Teriash/legendary-pulse/raw/refs/heads/main/legendary-pulse.user.js
@@ -226,6 +226,14 @@
     const style = document.createElement("style");
     style.id = `${ID}-styles`;
     style.textContent = `
+
+      body > #tip {
+        z-index: 2147483647 !important;
+      }
+      .lp-extra-item-hidden { opacity: 0 !important; }
+      .lp-item-animation-layer, .lp-item-animation-layer * {
+        pointer-events: none !important;
+      }
       :root {
         --lp-accent: ${getActivePaletteColors()[0]};
         --lp-accent2: ${getActivePaletteColors()[1]};
@@ -2176,7 +2184,15 @@
     if (!real.length || !hero) return;
     try {
       const history = lpReadHistory(), now = Date.now();
-      for (const i of real) history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world});
+      for (const i of real) {
+        const wrapper = findExactLegendLootElement(i);
+        const img = wrapper?.querySelector('img.icon, .item img, img');
+        const rawIcon = typeof i.icon === 'string' ? i.icon : '';
+        const icon = img?.currentSrc || img?.src || (rawIcon ? (/^https?:\/\//i.test(rawIcon) ? rawIcon : 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + rawIcon.replace(/^\/+/, '')) : '');
+        let tip = typeof i.tip === 'string' ? i.tip : wrapper?.querySelector('[tip]')?.getAttribute('tip') || '';
+        if (!tip && typeof pageWindow.itemTip === 'function') { try { tip = pageWindow.itemTip(i); } catch (_) {} }
+        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
+      }
       GM_setValue(lpGlobalHistory, history);
       if (document.getElementById('lp-statistics')) lpRenderHistory();
     } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
@@ -2205,24 +2221,48 @@
     const month = new Date(now.getFullYear(),now.getMonth(),1).getTime();
     const counts = [rows.length, rows.filter(x=>x.time>=today).length, rows.filter(x=>x.time>=week).length, rows.filter(x=>x.time>=month).length];
     panel.querySelectorAll('[data-lp-count]').forEach((el,i)=>el.textContent=counts[i]);
+    document.getElementById('lp-history-tip')?.remove();
     const list = panel.querySelector('[data-lp-history]'); list.replaceChildren();
     const query = panel.querySelector('input').value.toLowerCase();
     for (const r of rows.filter(x=>x.name.toLowerCase().includes(query))) {
       const el = document.createElement('div'); el.style.cssText='padding:9px 4px;border-bottom:1px solid #39313f';
       const name = document.createElement('div'); name.style.color='#e8c477'; name.textContent=r.name;
       const info = document.createElement('small'); info.style.color='#aaa'; info.textContent=new Date(r.time).toLocaleString('pl-PL')+' • '+r.character+' • '+r.world;
-      el.append(name,info); list.append(el);
+      el.style.display='flex'; el.style.alignItems='center'; el.style.gap='8px';
+      const icon = document.createElement('div');
+      icon.style.cssText='width:34px;height:34px;flex:0 0 34px;border:1px solid #655235;background:#211c24;display:grid;place-items:center;box-sizing:border-box';
+      if (r.icon && /^https?:\/\//i.test(r.icon)) {
+        const img=document.createElement('img'); img.src=r.icon; img.alt=''; img.style.cssText='width:32px;height:32px;object-fit:contain;pointer-events:none'; icon.append(img);
+      } else { icon.textContent='?'; icon.style.color='#a18a60'; }
+      const details=document.createElement('div'); details.style.minWidth='0'; details.append(name,info);
+      el.append(icon,details); list.append(el);
+      const nativeTip = typeof pageWindow.itemTip === 'function' && r.tip;
+      if (nativeTip) { icon.setAttribute('tip',r.tip); icon.setAttribute('ctip','t_item'); }
+      else {
+        icon.addEventListener('mouseenter',()=>{
+          document.getElementById('lp-history-tip')?.remove();
+          const t=document.createElement('div'); t.id='lp-history-tip';
+          t.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;background:#101014;color:#ddd;border:1px solid #80704a;padding:10px;max-width:300px;max-height:75vh;overflow:hidden;font:12px Arial;white-space:pre-wrap;box-shadow:0 2px 12px #000';
+          const h=document.createElement('strong'); h.style.color='#e8c477'; h.textContent=r.name; t.append(h);
+          const body=document.createElement('div');
+          if(r.tip){const parsed=new DOMParser().parseFromString(r.tip,'text/html'); body.textContent=parsed.body.textContent;}
+          else body.textContent=r.stat ? 'Legendarny\n'+r.stat.split(';').join('\n') : 'Brak zapisanych danych przedmiotu.';
+          t.append(body); if(r.itemId){const id=document.createElement('small');id.textContent='ID: '+r.itemId;t.append(id);}
+          document.body.append(t); const b=icon.getBoundingClientRect(); t.style.left=Math.max(0,Math.min(b.right+8,innerWidth-t.offsetWidth-4))+'px'; t.style.top=Math.max(0,Math.min(b.top,innerHeight-t.offsetHeight-4))+'px';
+        });
+        icon.addEventListener('mouseleave',()=>document.getElementById('lp-history-tip')?.remove());
+      }
     }
     if (!list.children.length) list.textContent='Brak legend do wyświetlenia.';
   }
   function lpOpenHistory() {
     let p = document.getElementById('lp-statistics');
-    if (p) { p.remove(); return; }
+    if (p) { document.getElementById('lp-history-tip')?.remove(); p.remove(); return; }
     p=document.createElement('div'); p.id='lp-statistics';
     p.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#18151e;color:#eee;border:1px solid #a18a60;border-radius:10px;box-shadow:0 8px 40px #000b;z-index:2147483646;font:13px Arial,sans-serif;box-sizing:border-box';
     p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move"><strong style="color:#e8c477;font-size:16px">Legendary Pulse – Statystyki</strong><button type="button" style="cursor:pointer">×</button></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">'+['Ogółem','Dzisiaj','Ten tydzień','Ten miesiąc'].map(t=>'<div style="background:#27222e;padding:10px;border-radius:6px">'+t+'<div data-lp-count style="font-size:24px;color:#e8c477">0</div></div>').join('')+'</div><strong>Historia legend</strong><select data-lp-world style="background:#27222e;color:white;padding:6px"></select><select data-lp-character style="background:#27222e;color:white;padding:6px"></select><input placeholder="Szukaj przedmiotu..." style="background:#27222e;color:white;padding:7px;border:1px solid #51465c"><div data-lp-history style="overflow:auto;min-height:70px;max-height:38vh"></div><small style="color:#aaa">Wykryte łupy aktualnego konta • zapis lokalny • testy nie są liczone</small>';
     document.body.append(p);
-    p.querySelector('button').onclick=()=>p.remove();
+    p.querySelector('button').onclick=()=>{document.getElementById('lp-history-tip')?.remove();p.remove();};
     p.querySelectorAll('select').forEach(el=>el.onchange=lpRenderHistory); p.querySelector('input').oninput=lpRenderHistory;
     const header=p.firstElementChild;
     header.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=p.getBoundingClientRect(), dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);header.onpointermove=v=>{p.style.transform='none';p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,v.clientX-dx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,v.clientY-dy))+'px';};header.onpointerup=header.onpointercancel=()=>{header.onpointermove=null;};});
@@ -3008,11 +3048,16 @@
     const visual = target.element, rect = visual.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
+      layer.classList.add("lp-item-animation-layer");
     layer.setAttribute('aria-hidden','true');
     const cs = getComputedStyle(visual);
     function copy() {
       const el = visual.cloneNode(true);
-      for (const n of [el,...el.querySelectorAll('[id]')]) n.removeAttribute('id');
+      for (const node of [el, ...el.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
       el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${cs.background};display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
       layer.append(el); return el;
@@ -3024,10 +3069,9 @@
     const scanLine = document.createElement('div'); layer.append(scanLine);
     scanLine.style.cssText='position:absolute;height:2px;pointer-events:none!important;';
     document.body.append(layer);
-    let frame=0, hidden=false, oldVisibility='', oldPriority='';
+    let frame=0;
     function hide(on) {
-      if(on && !hidden){oldVisibility=visual.style.getPropertyValue('visibility');oldPriority=visual.style.getPropertyPriority('visibility');visual.style.setProperty('visibility','hidden','important');hidden=true;}
-      if(!on && hidden){if(oldVisibility)visual.style.setProperty('visibility',oldVisibility,oldPriority);else visual.style.removeProperty('visibility');hidden=false;}
+      visual.classList.toggle('lp-extra-item-hidden', !!on);
     }
     const cleanup=()=>{cancelAnimationFrame(frame);hide(false);layer.remove();lpExtraJobs.delete(key);};
     lpExtraJobs.set(key,cleanup);
@@ -3084,13 +3128,18 @@
     const visual = target.element;
     const layer = document.createElement("div");
     layer.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2147483645;";
+      layer.classList.add("lp-item-animation-layer");
     layer.setAttribute("aria-hidden", "true");
     const computed = getComputedStyle(visual);
     const rect = visual.getBoundingClientRect();
     const particles = Array.from({length: 7}, (_, i) => {
       const icon = visual.cloneNode(true);
       if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
-      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      for (const node of [icon, ...icon.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       const size = .32 + Math.random() * .28;
       icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${computed.background};pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
       layer.append(icon);
@@ -3139,7 +3188,11 @@
       visual = target.element;
       const rect = visual.getBoundingClientRect();
       const icon = visual.cloneNode(true);
-      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      for (const node of [icon, ...icon.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       const computed = getComputedStyle(visual);
       const colors = state.settings.animateColors && !state.settings.staticColors
         ? getActivePaletteColors()
@@ -3150,6 +3203,7 @@
       visual.style.setProperty("opacity", "0", "important");
       layer = document.createElement("div");
       layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
+      layer.classList.add("lp-item-animation-layer");
       const head = document.createElement("div"); head.style.cssText = "position:absolute;width:0;height:0;";
       const tail = document.createElement("div"); tail.style.cssText = `position:absolute;bottom:0;left:-12px;width:24px;height:140px;transform-origin:bottom center;background:linear-gradient(to top,${c1},${c2}99,${c3}00);filter:blur(4px);border-radius:50%;`;
       head.append(tail,icon); layer.append(head); document.body.append(layer);
@@ -4369,6 +4423,14 @@
     const style = document.createElement("style");
     style.id = `${ID}-styles`;
     style.textContent = `
+
+      body > #tip {
+        z-index: 2147483647 !important;
+      }
+      .lp-extra-item-hidden { opacity: 0 !important; }
+      .lp-item-animation-layer, .lp-item-animation-layer * {
+        pointer-events: none !important;
+      }
       :root {
         --lp-accent: ${getActivePaletteColors()[0]};
         --lp-accent2: ${getActivePaletteColors()[1]};
@@ -4390,9 +4452,7 @@
         --lp-glow-scale: ${Number(state.settings.glowSize ?? 100) / 100};
       }
 
-      body > #tip {
-        z-index: 2147483645 !important;
-      }
+
 
       #lp-screen-flash {
         z-index: 11;
@@ -6426,7 +6486,15 @@
     if (!real.length || !hero) return;
     try {
       const history = lpReadHistory(), now = Date.now();
-      for (const i of real) history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world});
+      for (const i of real) {
+        const wrapper = findExactLegendLootElement(i);
+        const img = wrapper?.querySelector('img.icon, .item img, img');
+        const rawIcon = typeof i.icon === 'string' ? i.icon : '';
+        const icon = img?.currentSrc || img?.src || (rawIcon ? (/^https?:\/\//i.test(rawIcon) ? rawIcon : 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + rawIcon.replace(/^\/+/, '')) : '');
+        let tip = typeof i.tip === 'string' ? i.tip : wrapper?.querySelector('[tip]')?.getAttribute('tip') || '';
+        if (!tip && typeof pageWindow.itemTip === 'function') { try { tip = pageWindow.itemTip(i); } catch (_) {} }
+        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
+      }
       GM_setValue(lpGlobalHistory, history);
       if (document.getElementById('lp-statistics')) lpRenderHistory();
     } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
@@ -6455,24 +6523,48 @@
     const month = new Date(now.getFullYear(),now.getMonth(),1).getTime();
     const counts = [rows.length, rows.filter(x=>x.time>=today).length, rows.filter(x=>x.time>=week).length, rows.filter(x=>x.time>=month).length];
     panel.querySelectorAll('[data-lp-count]').forEach((el,i)=>el.textContent=counts[i]);
+    document.getElementById('lp-history-tip')?.remove();
     const list = panel.querySelector('[data-lp-history]'); list.replaceChildren();
     const query = panel.querySelector('input').value.toLowerCase();
     for (const r of rows.filter(x=>x.name.toLowerCase().includes(query))) {
       const el = document.createElement('div'); el.style.cssText='padding:9px 4px;border-bottom:1px solid #39313f';
       const name = document.createElement('div'); name.style.color='#e8c477'; name.textContent=r.name;
       const info = document.createElement('small'); info.style.color='#aaa'; info.textContent=new Date(r.time).toLocaleString('pl-PL')+' • '+r.character+' • '+r.world;
-      el.append(name,info); list.append(el);
+      el.style.display='flex'; el.style.alignItems='center'; el.style.gap='8px';
+      const icon = document.createElement('div');
+      icon.style.cssText='width:34px;height:34px;flex:0 0 34px;border:1px solid #655235;background:#211c24;display:grid;place-items:center;box-sizing:border-box';
+      if (r.icon && /^https?:\/\//i.test(r.icon)) {
+        const img=document.createElement('img'); img.src=r.icon; img.alt=''; img.style.cssText='width:32px;height:32px;object-fit:contain;pointer-events:none'; icon.append(img);
+      } else { icon.textContent='?'; icon.style.color='#a18a60'; }
+      const details=document.createElement('div'); details.style.minWidth='0'; details.append(name,info);
+      el.append(icon,details); list.append(el);
+      const nativeTip = typeof pageWindow.itemTip === 'function' && r.tip;
+      if (nativeTip) { icon.setAttribute('tip',r.tip); icon.setAttribute('ctip','t_item'); }
+      else {
+        icon.addEventListener('mouseenter',()=>{
+          document.getElementById('lp-history-tip')?.remove();
+          const t=document.createElement('div'); t.id='lp-history-tip';
+          t.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;background:#101014;color:#ddd;border:1px solid #80704a;padding:10px;max-width:300px;max-height:75vh;overflow:hidden;font:12px Arial;white-space:pre-wrap;box-shadow:0 2px 12px #000';
+          const h=document.createElement('strong'); h.style.color='#e8c477'; h.textContent=r.name; t.append(h);
+          const body=document.createElement('div');
+          if(r.tip){const parsed=new DOMParser().parseFromString(r.tip,'text/html'); body.textContent=parsed.body.textContent;}
+          else body.textContent=r.stat ? 'Legendarny\n'+r.stat.split(';').join('\n') : 'Brak zapisanych danych przedmiotu.';
+          t.append(body); if(r.itemId){const id=document.createElement('small');id.textContent='ID: '+r.itemId;t.append(id);}
+          document.body.append(t); const b=icon.getBoundingClientRect(); t.style.left=Math.max(0,Math.min(b.right+8,innerWidth-t.offsetWidth-4))+'px'; t.style.top=Math.max(0,Math.min(b.top,innerHeight-t.offsetHeight-4))+'px';
+        });
+        icon.addEventListener('mouseleave',()=>document.getElementById('lp-history-tip')?.remove());
+      }
     }
     if (!list.children.length) list.textContent='Brak legend do wyświetlenia.';
   }
   function lpOpenHistory() {
     let p = document.getElementById('lp-statistics');
-    if (p) { p.remove(); return; }
+    if (p) { document.getElementById('lp-history-tip')?.remove(); p.remove(); return; }
     p=document.createElement('div'); p.id='lp-statistics';
     p.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#18151e;color:#eee;border:1px solid #a18a60;border-radius:10px;box-shadow:0 8px 40px #000b;z-index:2147483646;font:13px Arial,sans-serif;box-sizing:border-box';
     p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move"><strong style="color:#e8c477;font-size:16px">Legendary Pulse – Statystyki</strong><button type="button" style="cursor:pointer">×</button></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">'+['Ogółem','Dzisiaj','Ten tydzień','Ten miesiąc'].map(t=>'<div style="background:#27222e;padding:10px;border-radius:6px">'+t+'<div data-lp-count style="font-size:24px;color:#e8c477">0</div></div>').join('')+'</div><strong>Historia legend</strong><select data-lp-world style="background:#27222e;color:white;padding:6px"></select><select data-lp-character style="background:#27222e;color:white;padding:6px"></select><input placeholder="Szukaj przedmiotu..." style="background:#27222e;color:white;padding:7px;border:1px solid #51465c"><div data-lp-history style="overflow:auto;min-height:70px;max-height:38vh"></div><small style="color:#aaa">Wykryte łupy aktualnego konta • zapis lokalny • testy nie są liczone</small>';
     document.body.append(p);
-    p.querySelector('button').onclick=()=>p.remove();
+    p.querySelector('button').onclick=()=>{document.getElementById('lp-history-tip')?.remove();p.remove();};
     p.querySelectorAll('select').forEach(el=>el.onchange=lpRenderHistory); p.querySelector('input').oninput=lpRenderHistory;
     const header=p.firstElementChild;
     header.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=p.getBoundingClientRect(), dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);header.onpointermove=v=>{p.style.transform='none';p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,v.clientX-dx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,v.clientY-dy))+'px';};header.onpointerup=header.onpointercancel=()=>{header.onpointermove=null;};});
@@ -7283,11 +7375,16 @@
     const visual = target.element, rect = visual.getBoundingClientRect();
     const layer = document.createElement('div');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
+      layer.classList.add("lp-item-animation-layer");
     layer.setAttribute('aria-hidden','true');
     const cs = getComputedStyle(visual);
     function copy() {
       const el = visual.cloneNode(true);
-      for (const n of [el,...el.querySelectorAll('[id]')]) n.removeAttribute('id');
+      for (const node of [el, ...el.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
       el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${cs.background};display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
       layer.append(el); return el;
@@ -7299,10 +7396,9 @@
     const scanLine = document.createElement('div'); layer.append(scanLine);
     scanLine.style.cssText='position:absolute;height:2px;pointer-events:none!important;';
     document.body.append(layer);
-    let frame=0, hidden=false, oldVisibility='', oldPriority='';
+    let frame=0;
     function hide(on) {
-      if(on && !hidden){oldVisibility=visual.style.getPropertyValue('visibility');oldPriority=visual.style.getPropertyPriority('visibility');visual.style.setProperty('visibility','hidden','important');hidden=true;}
-      if(!on && hidden){if(oldVisibility)visual.style.setProperty('visibility',oldVisibility,oldPriority);else visual.style.removeProperty('visibility');hidden=false;}
+      visual.classList.toggle('lp-extra-item-hidden', !!on);
     }
     const cleanup=()=>{cancelAnimationFrame(frame);hide(false);layer.remove();lpExtraJobs.delete(key);};
     lpExtraJobs.set(key,cleanup);
@@ -7359,13 +7455,18 @@
     const visual = target.element;
     const layer = document.createElement("div");
     layer.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2147483645;";
+      layer.classList.add("lp-item-animation-layer");
     layer.setAttribute("aria-hidden", "true");
     const computed = getComputedStyle(visual);
     const rect = visual.getBoundingClientRect();
     const particles = Array.from({length: 7}, (_, i) => {
       const icon = visual.cloneNode(true);
       if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
-      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      for (const node of [icon, ...icon.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       const size = .32 + Math.random() * .28;
       icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${computed.background};pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
       layer.append(icon);
@@ -7414,7 +7515,11 @@
       visual = target.element;
       const rect = visual.getBoundingClientRect();
       const icon = visual.cloneNode(true);
-      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      for (const node of [icon, ...icon.querySelectorAll("*")]) {
+        for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
+        node.classList.remove("lp-extra-item-hidden");
+        node.style.setProperty("pointer-events", "none", "important");
+      }
       const computed = getComputedStyle(visual);
       const colors = state.settings.animateColors && !state.settings.staticColors
         ? getActivePaletteColors()
@@ -7425,6 +7530,7 @@
       visual.style.setProperty("opacity", "0", "important");
       layer = document.createElement("div");
       layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
+      layer.classList.add("lp-item-animation-layer");
       const head = document.createElement("div"); head.style.cssText = "position:absolute;width:0;height:0;";
       const tail = document.createElement("div"); tail.style.cssText = `position:absolute;bottom:0;left:-12px;width:24px;height:140px;transform-origin:bottom center;background:linear-gradient(to top,${c1},${c2}99,${c3}00);filter:blur(4px);border-radius:50%;`;
       head.append(tail,icon); layer.append(head); document.body.append(layer);
