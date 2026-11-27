@@ -2,7 +2,7 @@
 // @name         Legendary Pulse
 // @namespace    https://margonem.pl/
 // @namespace    https://margonem.com/
-// @version      1.11.61
+// @version      1.11.69
 // @description  Notyfikator legend dla NI i SI
 // @author       Teriash
 // @updateURL    https://github.com/Teriash/legendary-pulse/raw/refs/heads/main/legendary-pulse.user.js
@@ -230,7 +230,7 @@
       body > #tip {
         z-index: 2147483647 !important;
       }
-      .lp-extra-item-hidden { opacity: 0 !important; }
+      .lp-extra-item-hidden, .lp-meteor-item-hidden { opacity: 0 !important; }
       .lp-item-animation-layer, .lp-item-animation-layer * {
         pointer-events: none !important;
       }
@@ -1302,7 +1302,7 @@
             ctx.moveTo(x,y-size*3.4);ctx.lineTo(x,y+size*3.4);ctx.stroke();
           }
         }
-
+      
       }
     }
     frame=requestAnimationFrame(render);
@@ -1394,11 +1394,11 @@
           ${checkboxRow("fallingStar", "Spadająca gwiazda")}
           ${checkboxRow("itemZoomReveal", "Powiększenie legendy")}
           ${checkboxRow("orbitItems", "Wirujące przedmioty")}
-          ${checkboxRow("itemPortal", "Teleportacja")}
-          ${checkboxRow("itemSpin", "Obrót 360°")}
-          ${checkboxRow("itemBreath", "Oddech legendy")}
+          ${checkboxRow("itemPortal", "Teleportacja")} 
+          ${checkboxRow("itemSpin", "Obrót 360°")} 
+          ${checkboxRow("itemBreath", "Oddech legendy")} 
           ${checkboxRow("itemShatter", "Rozpad i odbudowa")}
-          ${checkboxRow("itemScan", "Skaner legendy")}
+          ${checkboxRow("itemScan", "Skaner legendy")} 
           ${checkboxRow("screenFlash", "Obramowanie mapy")}
           ${checkboxRow("itemGlow", "Podświetlenie itemu")}
           ${checkboxRow("centerMessage", "Wiadomość ekranowa")}
@@ -2178,6 +2178,78 @@
       return history;
     } catch (_) { return []; }
   }
+  function lpFindHistoryItem(id, name) {
+    const manager = pageWindow.Engine?.items;
+    if (!manager || !id) return null;
+    const matches = x => x && String(x.id) === String(id) && (!name || x.name === name);
+    for (const key of [id, Number(id)]) {
+      try { const x = manager.getItemById?.(key); if (matches(x)) return x; } catch (_) {}
+    }
+    for (const loc of ['g','l','k','d']) {
+      try { const x = Object.values(manager.fetchLocationItems(loc) || {}).find(matches); if (x) return x; } catch (_) {}
+    }
+    return null;
+  }
+  // Archive data only; never register historical items in Engine.items.
+  function lpHistorySnapshot(item) {
+    const data = {};
+    for (const [k,v] of Object.entries(item || {})) {
+      if (['__proto__','constructor','prototype'].includes(k)) continue;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') data[k] = v;
+      else if (['builds','_cachedStats'].includes(k) && v) {
+        try { data[k] = JSON.parse(JSON.stringify(v)); } catch (_) {}
+      }
+    }
+    return data;
+  }
+  function lpArchivedHistoryTip(row) {
+    const data = {...row.itemData, name:row.name, stat:row.stat || row.itemData?.stat};
+    if (!data.stat) return '';
+    const manager = pageWindow.Engine?.items;
+    if (!manager) return '';
+    try {
+      const stats = manager.parseItemStat(data.stat);
+      const payload = {...data, _cachedStats:stats, itemType:'t-leg'};
+      const valid = html => typeof html === 'string' && html.includes('item-head');
+      // Some builds expose the parser directly.
+      try {
+        const html = pageWindow.MargoTipsParser?.getTip(payload, null);
+        if (valid(html)) return html;
+      } catch (_) {}
+      // The Item constructor exposes the same parser through getTipContent.
+      // Do not call update(), newItem(), or any location registration methods.
+      const sample = ['g','l','k','d'].flatMap(loc => {
+        try { return Object.values(manager.fetchLocationItems(loc) || {}); } catch (_) { return []; }
+      }).find(x => typeof x?.getTipContent === 'function' && x.constructor?.name === 'Item');
+      const Ctor = sample?.constructor || pageWindow.Item;
+      if (typeof Ctor !== 'function' || Ctor.name !== 'Item') return '';
+      const detached = new Ctor('lp-history-preview', {}, 'item');
+      try {
+        for (const [k,v] of Object.entries(payload)) {
+          if (['__proto__','constructor','prototype','id','loc','st','onload','imgLoaded'].includes(k) || typeof detached[k] === 'function') continue;
+          detached[k] = v;
+        }
+        detached._cachedStats = stats;
+        const html = detached.getTipContent?.();
+        return valid(html) ? html : '';
+      } finally { detached.$?.remove(); }
+    } catch (_) { return ''; }
+  }
+  function lpNativeHistoryTip(item, wrapper) {
+    const jq = pageWindow.jQuery || pageWindow.$;
+    const candidates = [item, lpFindHistoryItem(item?.id, item?.name)];
+    for (const node of wrapper ? [wrapper, ...wrapper.querySelectorAll('*')] : []) {
+      try { candidates.push(jq(node).data('item')); } catch (_) {}
+    }
+    for (const candidate of candidates) {
+      try {
+        if (!candidate || (item?.id != null && String(candidate.id) !== String(item.id))) continue;
+        const html = candidate.getTipContent?.();
+        if (typeof html === 'string' && html.includes('item-head')) return html;
+      } catch (_) {}
+    }
+    return '';
+  }
   function lpRecordHistory(items) {
     const real = items.filter(i => !String(i.id ?? i.lootId ?? '').startsWith('lp-test-'));
     const hero = lpCurrentCharacter();
@@ -2189,15 +2261,82 @@
         const img = wrapper?.querySelector('img.icon, .item img, img');
         const rawIcon = typeof i.icon === 'string' ? i.icon : '';
         const icon = img?.currentSrc || img?.src || (rawIcon ? (/^https?:\/\//i.test(rawIcon) ? rawIcon : 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + rawIcon.replace(/^\/+/, '')) : '');
-        let tip = typeof i.tip === 'string' ? i.tip : wrapper?.querySelector('[tip]')?.getAttribute('tip') || '';
-        if (!tip && typeof pageWindow.itemTip === 'function') { try { tip = pageWindow.itemTip(i); } catch (_) {} }
-        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
+        let tip = lpNativeHistoryTip(i, wrapper);
+        const itemData = lpHistorySnapshot(i);
+        if (!tip) tip = lpArchivedHistoryTip({itemData,name:i.name,stat:i.stat});
+        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,itemData,itemType:typeof i.itemType === 'string' ? i.itemType : 't-leg',stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
       }
       GM_setValue(lpGlobalHistory, history);
       if (document.getElementById('lp-statistics')) lpRenderHistory();
+      for (const delay of [100, 350, 800, 1500, 3000, 6000]) setTimeout(() => {
+        try {
+          const saved = lpReadHistory(); let changed = false;
+          for (const item of real) {
+            const tip = lpNativeHistoryTip(item, findExactLegendLootElement(item));
+            if (!tip || !tip.includes('<')) continue;
+            const id = String(item.id ?? item.lootId ?? item.hid ?? '');
+            const row = saved.find(r => r.time === now && r.itemId === id && r.world === hero.world && r.characterId === hero.id);
+            if (row && row.tip !== tip) { row.tip = tip; changed = true; }
+          }
+          if (changed) GM_setValue(lpGlobalHistory, saved);
+        } catch (_) {}
+      }, delay);
     } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
   }
+  // Raise only the native tooltip while hovering a history icon.
+  let lpHistoryTipObserver = null;
+  const lpHistoryRaised = new Map();
+  function lpReleaseHistoryTipLayer() {
+    lpHistoryTipObserver?.disconnect(); lpHistoryTipObserver = null;
+    for (const [node, old] of lpHistoryRaised) {
+      if (old.value) node.style.setProperty('z-index', old.value, old.priority);
+      else node.style.removeProperty('z-index');
+    }
+    lpHistoryRaised.clear();
+  }
+  let lpActiveHistoryTipIcon = null;
+  function lpHideHistoryTip() {
+    const icon = lpActiveHistoryTipIcon;
+    lpActiveHistoryTipIcon = null;
+    if (icon) {
+      const jq = pageWindow.jQuery || pageWindow.$;
+      try { if (typeof jq?.fn?.tipHide === 'function') jq(icon).tipHide(); } catch (_) {}
+      try { jq?.(icon).trigger('mouseleave').trigger('mouseout'); } catch (_) {}
+      try { pageWindow.Engine?.canvasTip?.hide?.(); } catch (_) {}
+    }
+    lpReleaseHistoryTipLayer();
+    document.getElementById('lp-history-tip')?.remove();
+  }
+  function lpRaiseHistoryTipLayer() {
+    lpReleaseHistoryTipLayer();
+    const raise = () => {
+      for (const head of document.querySelectorAll('.item-head')) {
+        if (head.closest('#lp-statistics') || !head.getClientRects().length) continue;
+        for (let node = head.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+          const css = getComputedStyle(node);
+          if (css.position === 'static' && css.zIndex === 'auto') continue;
+          if (!lpHistoryRaised.has(node)) lpHistoryRaised.set(node, {value:node.style.getPropertyValue('z-index'),priority:node.style.getPropertyPriority('z-index')});
+          if (node.style.getPropertyValue('z-index') !== '2147483647' || node.style.getPropertyPriority('z-index') !== 'important') node.style.setProperty('z-index','2147483647','important');
+        }
+      }
+    };
+    lpHistoryTipObserver = new MutationObserver(raise);
+    lpHistoryTipObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});
+    raise();
+  }
+  function lpHistoryTipWithIcon(html, row) {
+    const template = document.createElement('template'); template.innerHTML = html;
+    const head = template.content.querySelector('.item-head');
+    const raw = row.icon || row.itemData?.icon || '';
+    if (!head || !raw || head.querySelector('img, canvas, .lp-history-tip-icon')) return html;
+    const src = /^https?:\/\//i.test(raw) ? raw : 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + raw.replace(/^\/+/, '');
+    const img = document.createElement('img'); img.src=src; img.alt=''; img.className='lp-history-tip-icon';
+    img.style.cssText='position:absolute;left:0;top:0;width:32px;height:32px;object-fit:contain;pointer-events:none';
+    head.style.position='relative'; head.style.paddingLeft='40px'; head.style.minHeight='32px'; head.prepend(img);
+    return template.innerHTML;
+  }
   function lpRenderHistory() {
+    lpHideHistoryTip();
     const panel = document.getElementById('lp-statistics');
     if (!panel) return;
     lpRegisterCharacter(false);
@@ -2236,33 +2375,65 @@
       } else { icon.textContent='?'; icon.style.color='#a18a60'; }
       const details=document.createElement('div'); details.style.minWidth='0'; details.append(name,info);
       el.append(icon,details); list.append(el);
-      const nativeTip = typeof pageWindow.itemTip === 'function' && r.tip;
-      if (nativeTip) { icon.setAttribute('tip',r.tip); icon.setAttribute('ctip','t_item'); }
-      else {
-        icon.addEventListener('mouseenter',()=>{
-          document.getElementById('lp-history-tip')?.remove();
-          const t=document.createElement('div'); t.id='lp-history-tip';
-          t.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;background:#101014;color:#ddd;border:1px solid #80704a;padding:10px;max-width:300px;max-height:75vh;overflow:hidden;font:12px Arial;white-space:pre-wrap;box-shadow:0 2px 12px #000';
-          const h=document.createElement('strong'); h.style.color='#e8c477'; h.textContent=r.name; t.append(h);
-          const body=document.createElement('div');
-          if(r.tip){const parsed=new DOMParser().parseFromString(r.tip,'text/html'); body.textContent=parsed.body.textContent;}
-          else body.textContent=r.stat ? 'Legendarny\n'+r.stat.split(';').join('\n') : 'Brak zapisanych danych przedmiotu.';
-          t.append(body); if(r.itemId){const id=document.createElement('small');id.textContent='ID: '+r.itemId;t.append(id);}
-          document.body.append(t); const b=icon.getBoundingClientRect(); t.style.left=Math.max(0,Math.min(b.right+8,innerWidth-t.offsetWidth-4))+'px'; t.style.top=Math.max(0,Math.min(b.top,innerHeight-t.offsetHeight-4))+'px';
-        });
-        icon.addEventListener('mouseleave',()=>document.getElementById('lp-history-tip')?.remove());
+      let nativeTip = typeof r.tip === 'string' && r.tip.includes('item-head') ? r.tip : '';
+      const jq = pageWindow.jQuery || pageWindow.$;
+      function refreshNativeTip() {
+        if (!nativeTip && r.world === lpWorld) {
+          const live = lpFindHistoryItem(r.itemId, r.name);
+          if (live) {
+            const html = lpNativeHistoryTip(live, null);
+            if (html) {
+              nativeTip = html;
+              const saved = lpReadHistory();
+              const entry = saved.find(x => x.time === r.time && x.itemId === r.itemId && x.world === r.world && x.characterId === r.characterId);
+              if (entry && (entry.tip !== html || entry.itemType !== live.itemType)) {
+                entry.tip = html; entry.itemType = live.itemType || 't-leg';
+                GM_setValue(lpGlobalHistory, saved);
+              }
+            }
+          }
+        }
+        if (!nativeTip) {
+          const latest = lpReadHistory().find(x => x.time === r.time && x.itemId === r.itemId && x.world === r.world && x.characterId === r.characterId);
+          if (typeof latest?.tip === 'string' && latest.tip.includes('item-head')) nativeTip = latest.tip;
+        }
+        if (!nativeTip) {
+          nativeTip = lpArchivedHistoryTip(r);
+          if (nativeTip) {
+            const saved = lpReadHistory();
+            const entry = saved.find(x => x.time === r.time && x.itemId === r.itemId && x.world === r.world && x.characterId === r.characterId);
+            if (entry) { entry.tip = nativeTip; GM_setValue(lpGlobalHistory, saved); }
+          }
+        }
+        if (!nativeTip || typeof jq?.fn?.tip !== 'function') return false;
+        jq(icon).tip(lpHistoryTipWithIcon(nativeTip, r), 't_item', r.itemType || 't-leg');
+        return true;
       }
+      try { refreshNativeTip(); } catch (_) {}
+      icon.addEventListener('mouseenter', event => {
+        try {
+          if (refreshNativeTip()) {
+            icon.removeAttribute('title');
+            lpActiveHistoryTipIcon = icon;
+            lpRaiseHistoryTipLayer();
+            if (typeof jq.fn.tipShow === 'function') jq(icon).tipShow(jq.Event(event));
+            return;
+          }
+        } catch (e) { console.warn('[Legendary Pulse] Native history tip:', e); }
+        icon.title = 'Nie udało się odtworzyć natywnego tooltipa z zapisanych danych.';
+      });
+      icon.addEventListener('mouseleave', () => { if (lpActiveHistoryTipIcon === icon) lpHideHistoryTip(); });
     }
     if (!list.children.length) list.textContent='Brak legend do wyświetlenia.';
   }
   function lpOpenHistory() {
     let p = document.getElementById('lp-statistics');
-    if (p) { document.getElementById('lp-history-tip')?.remove(); p.remove(); return; }
+    if (p) { lpHideHistoryTip(); p.remove(); return; }
     p=document.createElement('div'); p.id='lp-statistics';
     p.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#18151e;color:#eee;border:1px solid #a18a60;border-radius:10px;box-shadow:0 8px 40px #000b;z-index:2147483646;font:13px Arial,sans-serif;box-sizing:border-box';
     p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move"><strong style="color:#e8c477;font-size:16px">Legendary Pulse – Statystyki</strong><button type="button" style="cursor:pointer">×</button></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">'+['Ogółem','Dzisiaj','Ten tydzień','Ten miesiąc'].map(t=>'<div style="background:#27222e;padding:10px;border-radius:6px">'+t+'<div data-lp-count style="font-size:24px;color:#e8c477">0</div></div>').join('')+'</div><strong>Historia legend</strong><select data-lp-world style="background:#27222e;color:white;padding:6px"></select><select data-lp-character style="background:#27222e;color:white;padding:6px"></select><input placeholder="Szukaj przedmiotu..." style="background:#27222e;color:white;padding:7px;border:1px solid #51465c"><div data-lp-history style="overflow:auto;min-height:70px;max-height:38vh"></div><small style="color:#aaa">Wykryte łupy aktualnego konta • zapis lokalny • testy nie są liczone</small>';
     document.body.append(p);
-    p.querySelector('button').onclick=()=>{document.getElementById('lp-history-tip')?.remove();p.remove();};
+    p.querySelector('button').onclick=()=>{lpHideHistoryTip();p.remove();};
     p.querySelectorAll('select').forEach(el=>el.onchange=lpRenderHistory); p.querySelector('input').oninput=lpRenderHistory;
     const header=p.firstElementChild;
     header.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=p.getBoundingClientRect(), dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);header.onpointermove=v=>{p.style.transform='none';p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,v.clientX-dx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,v.clientY-dy))+'px';};header.onpointerup=header.onpointercancel=()=>{header.onpointermove=null;};});
@@ -2369,6 +2540,7 @@
     if (!wrapper) return null;
 
     const visualElement =
+      wrapper.querySelector(".slot .item canvas.canvas-icon") ||
       wrapper.querySelector(".slot .item img.icon") ||
       wrapper.querySelector(".slot .item img") ||
       wrapper.querySelector(".slot img") ||
@@ -3038,6 +3210,25 @@
     overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
   }
 
+  function lpHasReadyArtwork(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.tagName === 'IMG') return !!(el.currentSrc || el.src) && el.complete && el.naturalWidth > 0;
+    if (el.tagName !== 'CANVAS' || !el.width || !el.height) return false;
+    const native = pageWindow.$?.(el.closest('.item'))?.data('item');
+    if (!native || native.imgLoaded !== true) return false;
+    try { return el.getContext('2d').getImageData(0,0,el.width,el.height).data.some((v,i)=>i%4===3 && v>0); }
+    catch (_) { return false; }
+  }
+
+  function lpCopyArtwork(visual) {
+    const copy = visual.cloneNode(false);
+    if (visual.tagName === 'CANVAS') {
+      copy.width = visual.width; copy.height = visual.height;
+      copy.getContext('2d').drawImage(visual,0,0);
+    }
+    return copy;
+  }
+
   const lpExtraJobs = new Map();
   const lpExtraKeys = ['itemPortal','itemSpin','itemBreath','itemShatter','itemScan'];
   function stopExtraItems() { for (const stop of [...lpExtraJobs.values()]) stop(); }
@@ -3046,20 +3237,21 @@
     const target = getLegendBurstTarget(item);
     if (!target) return;
     const visual = target.element, rect = visual.getBoundingClientRect();
+    if (!lpHasReadyArtwork(visual)) return;
     const layer = document.createElement('div');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
       layer.classList.add("lp-item-animation-layer");
     layer.setAttribute('aria-hidden','true');
     const cs = getComputedStyle(visual);
     function copy() {
-      const el = visual.cloneNode(true);
+      const el = lpCopyArtwork(visual);
       for (const node of [el, ...el.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
-      el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${cs.background};display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
+      el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:transparent;display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
       layer.append(el); return el;
     }
     const main = copy();
@@ -3078,8 +3270,8 @@
     const begin=performance.now(), wait=(state.settings.fallingStar?1200:0)+(state.settings.itemZoomReveal?800:0)+600;
     const show=(el,on)=>el.style.setProperty('display',on?'block':'none','important');
     const place=(el,r,dx,dy,transform,opacity)=>{el.style.left=`${r.left+dx}px`;el.style.top=`${r.top+dy}px`;el.style.setProperty('transform',transform,'important');el.style.setProperty('opacity',String(opacity),'important');};
-    const tick=now=>{
-      if(!state.settings.enabled || !visual.isConnected || !findExactLegendLootElement(item) || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
+    const tick=now=>{ try {
+      if(!state.settings.enabled || !visual.isConnected || getLegendBurstTarget(item)?.element !== visual || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
       const r=visual.getBoundingClientRect(); if(!r.width||!r.height){cleanup();return;}
       const t=Math.max(0,now-begin-wait), ready=now-begin>=wait;
       const s=state.settings, colors=s.animateColors&&!s.staticColors?getActivePaletteColors():[s.itemColor,s.lootColor];
@@ -3092,7 +3284,7 @@
       const scale=s.itemBreath?1+.1*(1-Math.cos(t*Math.PI/1000)):1;
       const spin=s.itemSpin?t*360/2000:0;
       const active=ready&&(p||sh||scanning||s.itemSpin||s.itemBreath);
-      hide(active || (!ready && (s.itemPortal || s.itemShatter || s.itemScan))); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
+      hide(active); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
       place(main,r,0,0,`perspective(180px) rotateY(${spin}deg) scale(${scale*(p?Math.max(.05,Math.min(1,(t-500)/800)):1)})`,p?Math.max(0,Math.min(1,(t-500)/500)):1);
       if(scanning) {
         main.style.setProperty('transform','none','important');
@@ -3109,9 +3301,8 @@
       portal.style.left=`${r.left-r.width*.5}px`;portal.style.top=`${r.top-r.height*.5}px`;portal.style.width=`${r.width*2}px`;portal.style.height=`${r.height*2}px`;portal.style.background=`conic-gradient(transparent,${c},transparent,${c2},transparent)`;portal.style.maskImage='radial-gradient(transparent 45%,black 55%,black 65%,transparent 72%)';portal.style.transform=`rotate(${t*.4}deg) scale(${Math.sin(Math.PI*Math.min(1,t/1500))+.3})`;portal.style.opacity=String(Math.sin(Math.PI*Math.min(1,t/1500)));
       for(const {el,x,y} of pieces){show(el,sh);const spread=36*Math.pow(1-Math.max(0,(q-.25)/.75),2);place(el,r,(x-1.5)*spread,(y-1.5)*spread,`rotate(${(x-y)*spread}deg)`,1);el.style.filter=`drop-shadow(0 0 2px ${c})`;}
       frame=requestAnimationFrame(tick);
-    };
+    } catch (error) { cleanup(); console.warn("[Legendary Pulse] Animacja przedmiotu:", error); } };
     for(const el of [main,portal,scanLine,...pieces.map(p=>p.el)]) show(el,false);
-    if(state.settings.itemPortal || state.settings.itemShatter || state.settings.itemScan) hide(true);
     frame=requestAnimationFrame(tick);
   }
 
@@ -3126,6 +3317,7 @@
     const target = getLegendBurstTarget(item);
     if (!target) return;
     const visual = target.element;
+    if (!lpHasReadyArtwork(visual)) return;
     const layer = document.createElement("div");
     layer.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2147483645;";
       layer.classList.add("lp-item-animation-layer");
@@ -3133,15 +3325,15 @@
     const computed = getComputedStyle(visual);
     const rect = visual.getBoundingClientRect();
     const particles = Array.from({length: 7}, (_, i) => {
-      const icon = visual.cloneNode(true);
+      const icon = lpCopyArtwork(visual);
       if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
       for (const node of [icon, ...icon.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       const size = .32 + Math.random() * .28;
-      icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${computed.background};pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
+      icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:transparent;pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
       layer.append(icon);
       return {icon, size, phase: (i + Math.random() * .7) * Math.PI * 2 / 7, speed: (.45 + Math.random() * .85) * (i % 3 === 0 ? -1 : 1), radius: 9 + Math.random() * 18};
     });
@@ -3176,21 +3368,22 @@
     let frame = 0, timer = 0, layer = null, visual = null, oldOpacity = "", oldPriority = "";
     const cleanup = () => {
       clearTimeout(timer); cancelAnimationFrame(frame); layer?.remove();
-      if (visual) { if (oldOpacity) visual.style.setProperty("opacity", oldOpacity, oldPriority); else visual.style.removeProperty("opacity"); }
+      if (visual) visual.classList.remove("lp-meteor-item-hidden");
       lpMeteorJobs.delete(cleanup);
     };
     lpMeteorJobs.add(cleanup);
-    timer = setTimeout(() => {
+    timer = setTimeout(() => { try {
       const target = getLegendBurstTarget(item);
       if (!target || !(state.settings.fallingStar || state.settings.itemZoomReveal) || !state.settings.enabled) { cleanup(); return; }
       const fall = !!state.settings.fallingStar, zoom = !!state.settings.itemZoomReveal;
       const flightMs = fall ? 1200 : 0, zoomMs = zoom ? 800 : 0;
       visual = target.element;
+      if (!lpHasReadyArtwork(visual)) { cleanup(); return; }
       const rect = visual.getBoundingClientRect();
-      const icon = visual.cloneNode(true);
+      const icon = lpCopyArtwork(visual);
       for (const node of [icon, ...icon.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       const computed = getComputedStyle(visual);
@@ -3198,9 +3391,7 @@
         ? getActivePaletteColors()
         : [state.settings.itemColor, state.settings.lootColor, state.settings.mapColor];
       const [c1, c2, c3] = colors;
-      icon.style.cssText = `position:absolute;left:50%;top:50%;width:${rect.width}px;height:${rect.height}px;transform:translate(-50%,-50%);background:${computed.background};opacity:1;filter:drop-shadow(0 0 9px ${c1});pointer-events:none;`;
-      oldOpacity = visual.style.getPropertyValue("opacity"); oldPriority = visual.style.getPropertyPriority("opacity");
-      visual.style.setProperty("opacity", "0", "important");
+      icon.style.cssText = `position:absolute;left:50%;top:50%;width:${rect.width}px;height:${rect.height}px;transform:translate(-50%,-50%);background:transparent;opacity:1;filter:drop-shadow(0 0 9px ${c1});pointer-events:none;`;
       layer = document.createElement("div");
       layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
       layer.classList.add("lp-item-animation-layer");
@@ -3213,8 +3404,8 @@
       const begin = performance.now(); let landed = false;
       const particles = Array.from({length:24}, (_,i) => { const e=document.createElement("div"); e.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${colors[i % colors.length]};box-shadow:0 0 7px ${colors[i % colors.length]};display:none;`; layer.append(e); return e; });
       const ring=document.createElement("div"); ring.style.cssText=`position:absolute;width:36px;height:36px;border:2px solid ${c2};border-radius:50%;box-shadow:0 0 12px ${c1};display:none;`; layer.append(ring);
-      const tick = now => {
-        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || !findExactLegendLootElement(item)) { cleanup(); return; }
+      const tick = now => { try {
+        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || getLegendBurstTarget(item)?.element !== visual) { cleanup(); return; }
         const r=visual.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
         const elapsed = now-begin;
         const t=fall ? Math.min(1,elapsed/flightMs) : 1, q=t*t;
@@ -3225,15 +3416,17 @@
             tail.style.display="none"; head.style.left=`${x}px`; head.style.top=`${y}px`;
             const p=Math.min(1,after/zoomMs), scale=1+2*Math.pow(1-p,2);
             icon.style.transform=`translate(-50%,-50%) scale(${scale})`;
-          } else if(!landed){landed=true;head.remove();if(oldOpacity)visual.style.setProperty("opacity",oldOpacity,oldPriority);else visual.style.removeProperty("opacity");}
+          } else if(!landed){landed=true;head.remove();visual.classList.remove("lp-meteor-item-hidden");}
           if (!fall) { if (after>=zoomMs) {cleanup();return;} frame=requestAnimationFrame(tick);return; }
           const u=Math.min(1,after/550); ring.style.display="block";ring.style.left=`${x-18}px`;ring.style.top=`${y-18}px`;ring.style.transform=`scale(${1+u*3})`;ring.style.opacity=1-u;
           particles.forEach((e,i)=>{const a=i*Math.PI*2/24, d=u*(35+(i%5)*12);e.style.display="block";e.style.left=`${x+Math.cos(a)*d}px`;e.style.top=`${y+Math.sin(a)*d}px`;e.style.opacity=1-u;});
           if(u>=1 && after>=zoomMs){cleanup();return;}
         }
         frame=requestAnimationFrame(tick);
-      }; frame=requestAnimationFrame(tick);
-    },delay);
+      } catch (error) { cleanup(); console.warn("[Legendary Pulse] Meteor:", error); } };
+      visual.classList.add("lp-meteor-item-hidden");
+      frame=requestAnimationFrame(tick);
+    } catch (error) { cleanup(); console.warn("[Legendary Pulse] Meteor setup:", error); } },delay);
   }
 
   function stopLootTimedEffects() {
@@ -3378,7 +3571,7 @@
           let stagger = 0;
           for (const entry of matches) {
             const key = identity(entry.candidate);
-            if (!meteorSeen.has(key) && lootWindow.contains(entry.element)) {
+            if (!meteorSeen.has(key) && lootWindow.contains(entry.element) && lpHasReadyArtwork(getLegendBurstTarget(entry.candidate)?.element)) {
               meteorSeen.add(key); launchMeteor(entry.candidate, stagger++ * 300);
             }
           }
@@ -4427,7 +4620,7 @@
       body > #tip {
         z-index: 2147483647 !important;
       }
-      .lp-extra-item-hidden { opacity: 0 !important; }
+      .lp-extra-item-hidden, .lp-meteor-item-hidden { opacity: 0 !important; }
       .lp-item-animation-layer, .lp-item-animation-layer * {
         pointer-events: none !important;
       }
@@ -5580,7 +5773,7 @@
             ctx.moveTo(x,y-size*3.4);ctx.lineTo(x,y+size*3.4);ctx.stroke();
           }
         }
-
+      
       }
     }
     frame=requestAnimationFrame(render);
@@ -5677,11 +5870,11 @@
           ${checkboxRow("fallingStar", "Spadająca gwiazda")}
           ${checkboxRow("itemZoomReveal", "Powiększenie legendy")}
           ${checkboxRow("orbitItems", "Wirujące przedmioty")}
-          ${checkboxRow("itemPortal", "Teleportacja")}
-          ${checkboxRow("itemSpin", "Obrót 360°")}
-          ${checkboxRow("itemBreath", "Oddech legendy")}
+          ${checkboxRow("itemPortal", "Teleportacja")} 
+          ${checkboxRow("itemSpin", "Obrót 360°")} 
+          ${checkboxRow("itemBreath", "Oddech legendy")} 
           ${checkboxRow("itemShatter", "Rozpad i odbudowa")}
-          ${checkboxRow("itemScan", "Skaner legendy")}
+          ${checkboxRow("itemScan", "Skaner legendy")} 
           ${checkboxRow("screenFlash", "Obramowanie mapy")}
           ${checkboxRow("itemGlow", "Podświetlenie itemu")}
           ${checkboxRow("centerMessage", "Wiadomość ekranowa")}
@@ -6480,6 +6673,24 @@
       return history;
     } catch (_) { return []; }
   }
+  function lpNativeHistoryTip(item, wrapper) {
+    const jq = pageWindow.jQuery || pageWindow.$;
+    const nodes = wrapper ? [wrapper, ...wrapper.querySelectorAll('*')] : [];
+    for (const node of nodes) {
+      for (const key of ['tip','data-tip','data-tooltip']) {
+        const v = node.getAttribute(key);
+        if (typeof v === 'string' && v.includes('<')) return v;
+      }
+      try {
+        const data = jq?.(node)?.data();
+        for (const key of ['tip','tooltip']) {
+          const v = data?.[key];
+          if (typeof v === 'string' && v.includes('<')) return v;
+        }
+      } catch (_) {}
+    }
+    return typeof item?.tip === 'string' ? item.tip : '';
+  }
   function lpRecordHistory(items) {
     const real = items.filter(i => !String(i.id ?? i.lootId ?? '').startsWith('lp-test-'));
     const hero = lpCurrentCharacter();
@@ -6491,12 +6702,29 @@
         const img = wrapper?.querySelector('img.icon, .item img, img');
         const rawIcon = typeof i.icon === 'string' ? i.icon : '';
         const icon = img?.currentSrc || img?.src || (rawIcon ? (/^https?:\/\//i.test(rawIcon) ? rawIcon : 'https://micc.garmory-cdn.cloud/obrazki/itemy/' + rawIcon.replace(/^\/+/, '')) : '');
-        let tip = typeof i.tip === 'string' ? i.tip : wrapper?.querySelector('[tip]')?.getAttribute('tip') || '';
+        let tip = lpNativeHistoryTip(i, wrapper);
+        const itemData = {};
+        for (const k of ['id','name','stat','icon','cl','pr','value','builds','amount','lvl','hid']) {
+          try { if (i[k] != null) itemData[k] = JSON.parse(JSON.stringify(i[k])); } catch (_) {}
+        }
         if (!tip && typeof pageWindow.itemTip === 'function') { try { tip = pageWindow.itemTip(i); } catch (_) {} }
-        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
+        history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world,itemId:String(i.id ?? i.lootId ?? i.hid ?? ''),icon,itemData,stat:typeof i.stat === 'string' ? i.stat : '',tip:typeof tip === 'string' ? tip : ''});
       }
       GM_setValue(lpGlobalHistory, history);
       if (document.getElementById('lp-statistics')) lpRenderHistory();
+      for (const delay of [100, 350, 800]) setTimeout(() => {
+        try {
+          const saved = lpReadHistory(); let changed = false;
+          for (const item of real) {
+            const tip = lpNativeHistoryTip(item, findExactLegendLootElement(item));
+            if (!tip || !tip.includes('<')) continue;
+            const id = String(item.id ?? item.lootId ?? item.hid ?? '');
+            const row = saved.find(r => r.time === now && r.itemId === id && r.world === hero.world && r.characterId === hero.id);
+            if (row && row.tip !== tip) { row.tip = tip; changed = true; }
+          }
+          if (changed) GM_setValue(lpGlobalHistory, saved);
+        } catch (_) {}
+      }, delay);
     } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
   }
   function lpRenderHistory() {
@@ -6538,9 +6766,20 @@
       } else { icon.textContent='?'; icon.style.color='#a18a60'; }
       const details=document.createElement('div'); details.style.minWidth='0'; details.append(name,info);
       el.append(icon,details); list.append(el);
-      const nativeTip = typeof pageWindow.itemTip === 'function' && r.tip;
-      if (nativeTip) { icon.setAttribute('tip',r.tip); icon.setAttribute('ctip','t_item'); }
-      else {
+      let nativeTip = r.tip;
+      try {
+        const live = pageWindow.Engine?.items?.getItemById?.(r.itemId) || pageWindow.g?.item?.[r.itemId];
+        if (live && live.name === r.name) nativeTip = lpNativeHistoryTip(live, findExactLegendLootElement(live)) || nativeTip;
+        if ((!nativeTip || !nativeTip.includes('<')) && typeof pageWindow.itemTip === 'function' && r.stat) {
+          nativeTip = pageWindow.itemTip({...r.itemData, name:r.name, stat:r.stat}, true);
+        }
+      } catch (_) {}
+      const jq = pageWindow.jQuery || pageWindow.$;
+      if (nativeTip && nativeTip.includes('<')) {
+        icon.setAttribute('ctip','t_item');
+        icon.setAttribute('tip',nativeTip);
+        try { if (typeof jq?.fn?.tip === 'function') jq(icon).tip(nativeTip); } catch (_) {}
+      } else {
         icon.addEventListener('mouseenter',()=>{
           document.getElementById('lp-history-tip')?.remove();
           const t=document.createElement('div'); t.id='lp-history-tip';
@@ -7365,6 +7604,13 @@
     overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
   }
 
+  function lpHasReadyArtwork(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.tagName === 'IMG') return !!(el.currentSrc || el.src) && el.complete && el.naturalWidth > 0;
+    const bg = getComputedStyle(el).backgroundImage;
+    return !!bg && /url\(/i.test(bg);
+  }
+
   const lpExtraJobs = new Map();
   const lpExtraKeys = ['itemPortal','itemSpin','itemBreath','itemShatter','itemScan'];
   function stopExtraItems() { for (const stop of [...lpExtraJobs.values()]) stop(); }
@@ -7373,6 +7619,7 @@
     const target = getLegendBurstTarget(item);
     if (!target) return;
     const visual = target.element, rect = visual.getBoundingClientRect();
+    if (!lpHasReadyArtwork(visual)) return;
     const layer = document.createElement('div');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
       layer.classList.add("lp-item-animation-layer");
@@ -7382,7 +7629,7 @@
       const el = visual.cloneNode(true);
       for (const node of [el, ...el.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
@@ -7405,8 +7652,8 @@
     const begin=performance.now(), wait=(state.settings.fallingStar?1200:0)+(state.settings.itemZoomReveal?800:0)+600;
     const show=(el,on)=>el.style.setProperty('display',on?'block':'none','important');
     const place=(el,r,dx,dy,transform,opacity)=>{el.style.left=`${r.left+dx}px`;el.style.top=`${r.top+dy}px`;el.style.setProperty('transform',transform,'important');el.style.setProperty('opacity',String(opacity),'important');};
-    const tick=now=>{
-      if(!state.settings.enabled || !visual.isConnected || !findExactLegendLootElement(item) || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
+    const tick=now=>{ try {
+      if(!state.settings.enabled || !visual.isConnected || getLegendBurstTarget(item)?.element !== visual || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
       const r=visual.getBoundingClientRect(); if(!r.width||!r.height){cleanup();return;}
       const t=Math.max(0,now-begin-wait), ready=now-begin>=wait;
       const s=state.settings, colors=s.animateColors&&!s.staticColors?getActivePaletteColors():[s.itemColor,s.lootColor];
@@ -7419,7 +7666,7 @@
       const scale=s.itemBreath?1+.1*(1-Math.cos(t*Math.PI/1000)):1;
       const spin=s.itemSpin?t*360/2000:0;
       const active=ready&&(p||sh||scanning||s.itemSpin||s.itemBreath);
-      hide(active || (!ready && (s.itemPortal || s.itemShatter || s.itemScan))); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
+      hide(active); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
       place(main,r,0,0,`perspective(180px) rotateY(${spin}deg) scale(${scale*(p?Math.max(.05,Math.min(1,(t-500)/800)):1)})`,p?Math.max(0,Math.min(1,(t-500)/500)):1);
       if(scanning) {
         main.style.setProperty('transform','none','important');
@@ -7436,9 +7683,8 @@
       portal.style.left=`${r.left-r.width*.5}px`;portal.style.top=`${r.top-r.height*.5}px`;portal.style.width=`${r.width*2}px`;portal.style.height=`${r.height*2}px`;portal.style.background=`conic-gradient(transparent,${c},transparent,${c2},transparent)`;portal.style.maskImage='radial-gradient(transparent 45%,black 55%,black 65%,transparent 72%)';portal.style.transform=`rotate(${t*.4}deg) scale(${Math.sin(Math.PI*Math.min(1,t/1500))+.3})`;portal.style.opacity=String(Math.sin(Math.PI*Math.min(1,t/1500)));
       for(const {el,x,y} of pieces){show(el,sh);const spread=36*Math.pow(1-Math.max(0,(q-.25)/.75),2);place(el,r,(x-1.5)*spread,(y-1.5)*spread,`rotate(${(x-y)*spread}deg)`,1);el.style.filter=`drop-shadow(0 0 2px ${c})`;}
       frame=requestAnimationFrame(tick);
-    };
+    } catch (error) { cleanup(); console.warn("[Legendary Pulse] Animacja przedmiotu:", error); } };
     for(const el of [main,portal,scanLine,...pieces.map(p=>p.el)]) show(el,false);
-    if(state.settings.itemPortal || state.settings.itemShatter || state.settings.itemScan) hide(true);
     frame=requestAnimationFrame(tick);
   }
 
@@ -7464,7 +7710,7 @@
       if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
       for (const node of [icon, ...icon.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       const size = .32 + Math.random() * .28;
@@ -7503,21 +7749,22 @@
     let frame = 0, timer = 0, layer = null, visual = null, oldOpacity = "", oldPriority = "";
     const cleanup = () => {
       clearTimeout(timer); cancelAnimationFrame(frame); layer?.remove();
-      if (visual) { if (oldOpacity) visual.style.setProperty("opacity", oldOpacity, oldPriority); else visual.style.removeProperty("opacity"); }
+      if (visual) visual.classList.remove("lp-meteor-item-hidden");
       lpMeteorJobs.delete(cleanup);
     };
     lpMeteorJobs.add(cleanup);
-    timer = setTimeout(() => {
+    timer = setTimeout(() => { try {
       const target = getLegendBurstTarget(item);
       if (!target || !(state.settings.fallingStar || state.settings.itemZoomReveal) || !state.settings.enabled) { cleanup(); return; }
       const fall = !!state.settings.fallingStar, zoom = !!state.settings.itemZoomReveal;
       const flightMs = fall ? 1200 : 0, zoomMs = zoom ? 800 : 0;
       visual = target.element;
+      if (!lpHasReadyArtwork(visual)) { cleanup(); return; }
       const rect = visual.getBoundingClientRect();
       const icon = visual.cloneNode(true);
       for (const node of [icon, ...icon.querySelectorAll("*")]) {
         for (const attr of ["id", "tip", "ctip", "title", "data-tip", "data-tooltip"]) node.removeAttribute(attr);
-        node.classList.remove("lp-extra-item-hidden");
+        node.classList.remove("lp-extra-item-hidden", "lp-meteor-item-hidden");
         node.style.setProperty("pointer-events", "none", "important");
       }
       const computed = getComputedStyle(visual);
@@ -7526,8 +7773,6 @@
         : [state.settings.itemColor, state.settings.lootColor, state.settings.mapColor];
       const [c1, c2, c3] = colors;
       icon.style.cssText = `position:absolute;left:50%;top:50%;width:${rect.width}px;height:${rect.height}px;transform:translate(-50%,-50%);background:${computed.background};opacity:1;filter:drop-shadow(0 0 9px ${c1});pointer-events:none;`;
-      oldOpacity = visual.style.getPropertyValue("opacity"); oldPriority = visual.style.getPropertyPriority("opacity");
-      visual.style.setProperty("opacity", "0", "important");
       layer = document.createElement("div");
       layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
       layer.classList.add("lp-item-animation-layer");
@@ -7540,8 +7785,8 @@
       const begin = performance.now(); let landed = false;
       const particles = Array.from({length:24}, (_,i) => { const e=document.createElement("div"); e.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${colors[i % colors.length]};box-shadow:0 0 7px ${colors[i % colors.length]};display:none;`; layer.append(e); return e; });
       const ring=document.createElement("div"); ring.style.cssText=`position:absolute;width:36px;height:36px;border:2px solid ${c2};border-radius:50%;box-shadow:0 0 12px ${c1};display:none;`; layer.append(ring);
-      const tick = now => {
-        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || !findExactLegendLootElement(item)) { cleanup(); return; }
+      const tick = now => { try {
+        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || getLegendBurstTarget(item)?.element !== visual) { cleanup(); return; }
         const r=visual.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
         const elapsed = now-begin;
         const t=fall ? Math.min(1,elapsed/flightMs) : 1, q=t*t;
@@ -7552,15 +7797,17 @@
             tail.style.display="none"; head.style.left=`${x}px`; head.style.top=`${y}px`;
             const p=Math.min(1,after/zoomMs), scale=1+2*Math.pow(1-p,2);
             icon.style.transform=`translate(-50%,-50%) scale(${scale})`;
-          } else if(!landed){landed=true;head.remove();if(oldOpacity)visual.style.setProperty("opacity",oldOpacity,oldPriority);else visual.style.removeProperty("opacity");}
+          } else if(!landed){landed=true;head.remove();visual.classList.remove("lp-meteor-item-hidden");}
           if (!fall) { if (after>=zoomMs) {cleanup();return;} frame=requestAnimationFrame(tick);return; }
           const u=Math.min(1,after/550); ring.style.display="block";ring.style.left=`${x-18}px`;ring.style.top=`${y-18}px`;ring.style.transform=`scale(${1+u*3})`;ring.style.opacity=1-u;
           particles.forEach((e,i)=>{const a=i*Math.PI*2/24, d=u*(35+(i%5)*12);e.style.display="block";e.style.left=`${x+Math.cos(a)*d}px`;e.style.top=`${y+Math.sin(a)*d}px`;e.style.opacity=1-u;});
           if(u>=1 && after>=zoomMs){cleanup();return;}
         }
         frame=requestAnimationFrame(tick);
-      }; frame=requestAnimationFrame(tick);
-    },delay);
+      } catch (error) { cleanup(); console.warn("[Legendary Pulse] Meteor:", error); } };
+      visual.classList.add("lp-meteor-item-hidden");
+      frame=requestAnimationFrame(tick);
+    } catch (error) { cleanup(); console.warn("[Legendary Pulse] Meteor setup:", error); } },delay);
   }
 
   function stopLootTimedEffects() {
