@@ -2,7 +2,7 @@
 // @name         Legendary Pulse
 // @namespace    https://margonem.pl/
 // @namespace    https://margonem.com/
-// @version      1.11.28
+// @version      1.11.59
 // @description  Notyfikator legend dla NI i SI
 // @author       Teriash
 // @updateURL    https://github.com/Teriash/legendary-pulse/raw/refs/heads/main/legendary-pulse.user.js
@@ -56,6 +56,16 @@
     screenShake: true,
     screenShakeStrength: 100,
     screenCrack: true,
+    fallingStar: true,
+    itemZoomReveal: true,
+    orbitItems: true,
+    itemPortal: false,
+    itemSpin: false,
+    itemBreath: false,
+    itemShatter: false,
+    itemScan: false,
+    dimScreen: true,
+    dimScreenStrength: 40,
     legendaryLightning: true,
     screenFlash: true,
     itemGlow: true,
@@ -446,7 +456,7 @@
             0 0 calc(25px * var(--lp-glow-scale)) calc(8px * var(--lp-glow-scale)) color-mix(in srgb, var(--lp-loot4) 50%, transparent);
         }
       }
-      #lp-ni-aurora-panel-glow {
+      .lp-ni-aurora-panel-glow {
         position: absolute;
         inset: 0;
         display: none;
@@ -456,7 +466,7 @@
         background: transparent;
         box-sizing: border-box;
       }
-      :root[data-lp-border-animation="aurora"] #lp-ni-aurora-panel-glow {
+      :root[data-lp-border-animation="aurora"] .lp-ni-aurora-panel-glow {
         animation: lp-aurora-panel-halo var(--lp-pulse-duration, 3s) linear infinite !important;
       }
 
@@ -1346,9 +1356,6 @@
 
         <div class="lp-panel-body">
           ${checkboxRow("enabled", "Dodatek aktywny")}
-          <label class="lp-setting"><span>Tylko iskierki (bez wirujących animacji)</span>
-            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
-          </label>
           <label class="lp-setting"><span>Animacja obramowania</span>
             <select id="lp-border-animation" style="max-width:145px;background:#181723;color:white;border:1px solid #555;border-radius:5px;padding:5px">
               <option value="travel">Wędrująca poświata</option>
@@ -1367,7 +1374,23 @@
             <input id="lp-screen-shake-strength" type="range" min="10" max="200" step="5" value="${state.settings.screenShakeStrength}" style="width:100%;">
           </div>
           ${checkboxRow("screenCrack", "Pęknięcie ekranu")}
+          ${checkboxRow("dimScreen", "Przyciemnienie mapy")}
+          <div id="lp-dim-strength-wrap" style="margin:4px 0 8px;display:${state.settings.dimScreen ? "block" : "none"};">
+            <div class="lp-row"><span>Stopień przyciemnienia</span><strong style="margin-left: 6px" id="lp-dim-strength-value">${state.settings.dimScreenStrength}%</strong></div>
+            <input id="lp-dim-strength" type="range" min="0" max="100" step="1" value="${state.settings.dimScreenStrength}" style="width:100%;">
+          </div>
           ${checkboxRow("legendaryLightning", "Błyskawice do legendy")}
+          <label class="lp-setting"><span>Iskierki</span>
+            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
+          </label>
+          ${checkboxRow("fallingStar", "Spadająca gwiazda")}
+          ${checkboxRow("itemZoomReveal", "Powiększenie legendy")}
+          ${checkboxRow("orbitItems", "Wirujące przedmioty")}
+          ${checkboxRow("itemPortal", "Teleportacja")}
+          ${checkboxRow("itemSpin", "Obrót 360°")}
+          ${checkboxRow("itemBreath", "Oddech legendy")}
+          ${checkboxRow("itemShatter", "Rozpad i odbudowa")}
+          ${checkboxRow("itemScan", "Skaner legendy")}
           ${checkboxRow("screenFlash", "Obramowanie mapy")}
           ${checkboxRow("itemGlow", "Podświetlenie itemu")}
           ${checkboxRow("centerMessage", "Wiadomość ekranowa")}
@@ -1493,6 +1516,7 @@
           </div>
 
           <div class="lp-actions">
+            <button class="lp-btn secondary" id="lp-stats" type="button">STATYSTYKI</button>
             <button class="lp-btn" id="lp-test" type="button">TEST LEGENDY</button>
             <button class="lp-btn secondary" id="lp-reset" type="button">RESET</button>
           </div>
@@ -1509,6 +1533,7 @@
         e.stopPropagation();
         setPanel(false);
       });
+      panel.querySelector("#lp-stats").addEventListener("click", lpOpenHistory);
       panel.querySelector("#lp-test").addEventListener("click", () => {
         runLootWindowTest();
       });
@@ -1524,6 +1549,11 @@
         input.addEventListener("change", () => {
           const key = input.dataset.lpSetting;
           state.settings[key] = input.checked;
+          if (key === "dimScreen") {
+            if (!input.checked) setDimScreen(false);
+            const wrap = panel.querySelector("#lp-dim-strength-wrap");
+            if (wrap) wrap.style.display = input.checked ? "block" : "none";
+          }
           saveSettings();
 
           if (key === "screenShake") {
@@ -1531,6 +1561,14 @@
             if (wrap) wrap.style.display = input.checked ? "block" : "none";
           }
         });
+      });
+
+      panel.querySelector("#lp-dim-strength")?.addEventListener("input", e => {
+        state.settings.dimScreenStrength = Number(e.target.value);
+        panel.querySelector("#lp-dim-strength-value").textContent = `${state.settings.dimScreenStrength}%`;
+        const overlay = document.getElementById("lp-dim-screen");
+        if (overlay?.dataset.active === "1") overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
+        saveSettings();
       });
 
       const shakeStrengthInput = panel.querySelector("#lp-screen-shake-strength");
@@ -1748,6 +1786,15 @@
     panel.querySelectorAll("[data-lp-setting]").forEach(input => {
       input.checked = !!state.settings[input.dataset.lpSetting];
     });
+
+    const dimWrap = panel.querySelector("#lp-dim-strength-wrap");
+    if (dimWrap) dimWrap.style.display = state.settings.dimScreen ? "block" : "none";
+    const dimInput = panel.querySelector("#lp-dim-strength");
+    const dimValue = panel.querySelector("#lp-dim-strength-value");
+    if (dimInput) dimInput.value = String(state.settings.dimScreenStrength);
+    if (dimValue) dimValue.textContent = `${state.settings.dimScreenStrength}%`;
+    const dimOverlay = document.getElementById("lp-dim-screen");
+    if (dimOverlay?.dataset.active === "1") dimOverlay.style.opacity = String(state.settings.dimScreenStrength / 100);
 
     const shakeStrengthWrap = panel.querySelector("#lp-screen-shake-strength-wrap");
     const shakeStrengthInput = panel.querySelector("#lp-screen-shake-strength");
@@ -2067,6 +2114,121 @@
     }
   }
 
+  const lpWorld = location.hostname.split('.')[0];
+  const lpRegion = location.hostname.split('.').slice(1).join('.');
+  const lpHistoryKey = 'legendaryPulse.history.v1.' + location.hostname;
+  const lpGlobalHistory = 'legendaryPulse.history.v2.' + lpRegion;
+  let lpRosterSignature = '';
+  function lpCurrentCharacter() {
+    const h = pageWindow.Engine?.hero?.d || pageWindow.hero;
+    if (!h?.nick || h.id == null) return null;
+    return {name: String(h.nick), id: String(h.id), world: lpWorld, lvl: h.lvl, prof: h.prof, account: String(h.account ?? '')};
+  }
+  function lpCharKey(c) { return String(c.world).toLowerCase() + ':' + String(c.id); }
+  function lpReadCharacters() {
+    const current = lpCurrentCharacter();
+    if (!current) return [];
+    let source = pageWindow.Engine?.characterList?.list;
+    const matches = c => String(c?.id) === current.id && String(c?.world).toLowerCase() === lpWorld;
+    if (!Array.isArray(source) || !source.some(matches)) {
+      try {
+        const lists = JSON.parse(localStorage.getItem('Margonem') || '{}').charlist || {};
+        const candidates = Object.values(lists).filter(v => Array.isArray(v) && v.some(matches));
+        source = current.account ? lists[current.account] : candidates.length === 1 ? candidates[0] : [];
+      } catch (_) { source = []; }
+    }
+    const roster = new Map();
+    if (Array.isArray(source) && source.some(matches)) for (const c of source) {
+      if (!c?.nick || c.id == null || !c.world) continue;
+      const entry = {name: String(c.nick), id: String(c.id), world: String(c.world).toLowerCase(), lvl: c.lvl, prof: c.prof};
+      roster.set(lpCharKey(entry), entry);
+    }
+    roster.set(lpCharKey(current), current);
+    return [...roster.values()];
+  }
+  function lpRegisterCharacter(refresh = true) {
+    const current = lpCurrentCharacter();
+    const signature = JSON.stringify(lpReadCharacters());
+    if (signature !== lpRosterSignature) {
+      lpRosterSignature = signature;
+      if (refresh && document.getElementById('lp-statistics')) lpRenderHistory();
+    }
+    return current;
+  }
+  function lpReadHistory() {
+    try {
+      const stored = GM_getValue(lpGlobalHistory, []);
+      const history = Array.isArray(stored) ? stored : [];
+      const legacy = JSON.parse(localStorage.getItem(lpHistoryKey) || '[]');
+      // Preserve multiplicity of identical legacy drops during one-time import.
+      const marker = lpGlobalHistory + '.imported.' + location.hostname;
+      if (!GM_getValue(marker, false) && Array.isArray(legacy)) {
+        history.push(...legacy);
+        GM_setValue(lpGlobalHistory, history);
+        GM_setValue(marker, true);
+      }
+      return history;
+    } catch (_) { return []; }
+  }
+  function lpRecordHistory(items) {
+    const real = items.filter(i => !String(i.id ?? i.lootId ?? '').startsWith('lp-test-'));
+    const hero = lpCurrentCharacter();
+    if (!real.length || !hero) return;
+    try {
+      const history = lpReadHistory(), now = Date.now();
+      for (const i of real) history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world});
+      GM_setValue(lpGlobalHistory, history);
+      if (document.getElementById('lp-statistics')) lpRenderHistory();
+    } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
+  }
+  function lpRenderHistory() {
+    const panel = document.getElementById('lp-statistics');
+    if (!panel) return;
+    lpRegisterCharacter(false);
+    const known = lpReadCharacters();
+    const world = panel.querySelector('[data-lp-world]');
+    const character = panel.querySelector('[data-lp-character]');
+    const previousWorld = world.value, previous = character.value;
+    world.replaceChildren(new Option('Wszystkie serwery', ''));
+    for (const w of [...new Set(known.map(c=>c.world))].sort()) world.add(new Option(w,w));
+    world.value = [...world.options].some(o=>o.value===previousWorld) ? previousWorld : '';
+    const visible = known.filter(c=>!world.value || c.world===world.value);
+    character.replaceChildren(new Option('Wszystkie postacie', ''));
+    for (const c of visible.sort((a,b)=>a.name.localeCompare(b.name,'pl') || a.world.localeCompare(b.world))) character.add(new Option(`${c.name} [${c.lvl ?? '?'}${c.prof ?? ''}] – ${c.world}`,lpCharKey(c)));
+    character.value = [...character.options].some(o=>o.value===previous) ? previous : '';
+    const rows = lpReadHistory().filter(r=>{
+      const matches = visible.filter(c=>c.world===r.world && (r.characterId ? c.id===String(r.characterId) : c.name===r.character));
+      return matches.length===1 && (!character.value || lpCharKey(matches[0])===character.value);
+    }).sort((a,b)=>b.time-a.time);
+    const now = new Date(), today = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+    const week = today - ((now.getDay()+6)%7)*86400000;
+    const month = new Date(now.getFullYear(),now.getMonth(),1).getTime();
+    const counts = [rows.length, rows.filter(x=>x.time>=today).length, rows.filter(x=>x.time>=week).length, rows.filter(x=>x.time>=month).length];
+    panel.querySelectorAll('[data-lp-count]').forEach((el,i)=>el.textContent=counts[i]);
+    const list = panel.querySelector('[data-lp-history]'); list.replaceChildren();
+    const query = panel.querySelector('input').value.toLowerCase();
+    for (const r of rows.filter(x=>x.name.toLowerCase().includes(query))) {
+      const el = document.createElement('div'); el.style.cssText='padding:9px 4px;border-bottom:1px solid #39313f';
+      const name = document.createElement('div'); name.style.color='#e8c477'; name.textContent=r.name;
+      const info = document.createElement('small'); info.style.color='#aaa'; info.textContent=new Date(r.time).toLocaleString('pl-PL')+' • '+r.character+' • '+r.world;
+      el.append(name,info); list.append(el);
+    }
+    if (!list.children.length) list.textContent='Brak legend do wyświetlenia.';
+  }
+  function lpOpenHistory() {
+    let p = document.getElementById('lp-statistics');
+    if (p) { p.remove(); return; }
+    p=document.createElement('div'); p.id='lp-statistics';
+    p.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#18151e;color:#eee;border:1px solid #a18a60;border-radius:10px;box-shadow:0 8px 40px #000b;z-index:2147483646;font:13px Arial,sans-serif;box-sizing:border-box';
+    p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move"><strong style="color:#e8c477;font-size:16px">Legendary Pulse – Statystyki</strong><button type="button" style="cursor:pointer">×</button></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">'+['Ogółem','Dzisiaj','Ten tydzień','Ten miesiąc'].map(t=>'<div style="background:#27222e;padding:10px;border-radius:6px">'+t+'<div data-lp-count style="font-size:24px;color:#e8c477">0</div></div>').join('')+'</div><strong>Historia legend</strong><select data-lp-world style="background:#27222e;color:white;padding:6px"></select><select data-lp-character style="background:#27222e;color:white;padding:6px"></select><input placeholder="Szukaj przedmiotu..." style="background:#27222e;color:white;padding:7px;border:1px solid #51465c"><div data-lp-history style="overflow:auto;min-height:70px;max-height:38vh"></div><small style="color:#aaa">Wykryte łupy aktualnego konta • zapis lokalny • testy nie są liczone</small>';
+    document.body.append(p);
+    p.querySelector('button').onclick=()=>p.remove();
+    p.querySelectorAll('select').forEach(el=>el.onchange=lpRenderHistory); p.querySelector('input').oninput=lpRenderHistory;
+    const header=p.firstElementChild;
+    header.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=p.getBoundingClientRect(), dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);header.onpointermove=v=>{p.style.transform='none';p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,v.clientX-dx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,v.clientY-dy))+'px';};header.onpointerup=header.onpointercancel=()=>{header.onpointermove=null;};});
+    lpRenderHistory();
+  }
+
   function scanLoot() {
     if (!state.settings.enabled) return;
 
@@ -2087,6 +2249,8 @@
       }
     }
 
+    if (newLegendaries.length > 0) { lpRecordHistory(newLegendaries); startLootTimedEffects(newLegendaries[0], newLegendaries); }
+
     if (newLegendaries.length > 0 && state.settings.clanMessage) {
       void sendClanMessage(newLegendaries);
     }
@@ -2100,9 +2264,7 @@
     if (!item) return null;
 
     const ids = [
-      item.lootId,
-      item.id,
-      item.itemId
+      item.lootId ?? item.id ?? item.itemId
     ]
       .filter(v => v !== undefined && v !== null && String(v).length > 0)
       .map(v => String(v));
@@ -2572,11 +2734,7 @@
     playLegendLightning(item);
     state.lastDetectedAt = Date.now();
 
-    if (testMode) {
-      startLootTimedEffects(item);
-    } else {
-      startLootTimedEffects(item);
-    }
+    if (testMode || !suppressClanMessage) startLootTimedEffects(item);
 
     if (state.settings.burstAnimation) {
       playBurstAnimation(item);
@@ -2765,33 +2923,40 @@
     return lootWindow.closest(".border-window") || lootWindow.parentElement;
   }
 
-  function showLootWindowGlow(lootWindow) {
+  function showLootWindowGlow(lootWindow, legendaryElements = []) {
     const borderWindow = getLootBorderWindow(lootWindow);
     if (!borderWindow) return;
     borderWindow.classList.add("lp-loot-window-glow");
-    const panel = lootWindow.querySelector(".loot-item-wrapper") ||
-      lootWindow.querySelector('[class*="loot-item-wrapper-"]') ||
-      lootWindow.querySelector(".items-wrapper");
-    let overlay = document.getElementById("lp-ni-aurora-panel-glow");
-    if (!panel || !lootWindow.isConnected || state.settings.borderAnimation !== "aurora") {
-      overlay?.remove();
-      return;
+
+    // Each halo is attached to the exact legendary item wrapper, never the first loot card.
+    const targets = new Set(legendaryElements.filter(el => el && el.isConnected && lootWindow.contains(el)));
+    document.querySelectorAll(".lp-ni-aurora-panel-glow").forEach(overlay => {
+      if (state.settings.borderAnimation !== "aurora" || !targets.has(overlay.parentElement)) overlay.remove();
+    });
+    document.querySelectorAll('[data-lp-aurora-position="1"]').forEach(panel => {
+      if (!targets.has(panel)) {
+        panel.style.removeProperty("position");
+        delete panel.dataset.lpAuroraPosition;
+      }
+    });
+    if (state.settings.borderAnimation !== "aurora") return;
+    for (const panel of targets) {
+      if (getComputedStyle(panel).position === "static") {
+        panel.style.setProperty("position", "relative");
+        panel.dataset.lpAuroraPosition = "1";
+      }
+      let overlay = [...panel.children].find(el => el.classList?.contains("lp-ni-aurora-panel-glow"));
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.className = "lp-ni-aurora-panel-glow";
+        panel.appendChild(overlay);
+      }
+      overlay.style.display = "block";
     }
-    // The glow belongs to the loot panel, so dragging moves both in the same frame.
-    if (getComputedStyle(panel).position === "static") {
-      panel.style.setProperty("position", "relative");
-      panel.dataset.lpAuroraPosition = "1";
-    }
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = "lp-ni-aurora-panel-glow";
-    }
-    if (overlay.parentElement !== panel) panel.appendChild(overlay);
-    overlay.style.display = "block";
   }
 
   function hideLootWindowGlow() {
-    document.getElementById("lp-ni-aurora-panel-glow")?.remove();
+    document.querySelectorAll(".lp-ni-aurora-panel-glow").forEach(el => el.remove());
     document.querySelectorAll('[data-lp-aurora-position="1"]').forEach(panel => {
       panel.style.removeProperty("position");
       delete panel.dataset.lpAuroraPosition;
@@ -2806,13 +2971,229 @@
     });
   }
 
+  function setDimScreen(active) {
+    const id = "lp-dim-screen";
+    let overlay = document.getElementById(id);
+    if (!active) {
+      if (overlay && overlay.dataset.active !== "0") {
+        overlay.dataset.active = "0";
+        overlay.style.opacity = "0";
+        setTimeout(() => { if (overlay.dataset.active === "0") overlay.remove(); }, 400);
+      }
+      return;
+    }
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = id;
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.style.cssText = "position:absolute!important;inset:0!important;z-index:10!important;pointer-events:none!important;background:#000!important;opacity:0;transition:opacity 350ms ease;";
+    }
+    const layer = document.querySelector(".game-layer");
+    if (!layer) { overlay.remove(); return; }
+    if (overlay.parentElement !== layer) {
+      layer.appendChild(overlay);
+      void overlay.offsetWidth;
+    }
+    overlay.dataset.active = "1";
+    overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
+  }
+
+  const lpExtraJobs = new Map();
+  const lpExtraKeys = ['itemPortal','itemSpin','itemBreath','itemShatter','itemScan'];
+  function stopExtraItems() { for (const stop of [...lpExtraJobs.values()]) stop(); }
+  function updateExtraItem(item, key) {
+    if (!state.settings.enabled || !lpExtraKeys.some(k => state.settings[k]) || lpExtraJobs.has(key)) return;
+    const target = getLegendBurstTarget(item);
+    if (!target) return;
+    const visual = target.element, rect = visual.getBoundingClientRect();
+    const layer = document.createElement('div');
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
+    layer.setAttribute('aria-hidden','true');
+    const cs = getComputedStyle(visual);
+    function copy() {
+      const el = visual.cloneNode(true);
+      for (const n of [el,...el.querySelectorAll('[id]')]) n.removeAttribute('id');
+      if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
+      el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${cs.background};display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
+      layer.append(el); return el;
+    }
+    const main = copy();
+    const pieces = Array.from({length:16},(_,i)=>{const el=copy(), x=i%4,y=Math.floor(i/4); el.style.clipPath=`inset(${y*25}% ${75-x*25}% ${75-y*25}% ${x*25}%)`;return {el,x,y};});
+    const portal = document.createElement('div'); layer.append(portal);
+    portal.style.cssText='position:absolute;border-radius:50%;pointer-events:none;';
+    const scanLine = document.createElement('div'); layer.append(scanLine);
+    scanLine.style.cssText='position:absolute;height:2px;pointer-events:none!important;';
+    document.body.append(layer);
+    let frame=0, hidden=false, oldVisibility='', oldPriority='';
+    function hide(on) {
+      if(on && !hidden){oldVisibility=visual.style.getPropertyValue('visibility');oldPriority=visual.style.getPropertyPriority('visibility');visual.style.setProperty('visibility','hidden','important');hidden=true;}
+      if(!on && hidden){if(oldVisibility)visual.style.setProperty('visibility',oldVisibility,oldPriority);else visual.style.removeProperty('visibility');hidden=false;}
+    }
+    const cleanup=()=>{cancelAnimationFrame(frame);hide(false);layer.remove();lpExtraJobs.delete(key);};
+    lpExtraJobs.set(key,cleanup);
+    const begin=performance.now(), wait=(state.settings.fallingStar?1200:0)+(state.settings.itemZoomReveal?800:0)+600;
+    const show=(el,on)=>el.style.setProperty('display',on?'block':'none','important');
+    const place=(el,r,dx,dy,transform,opacity)=>{el.style.left=`${r.left+dx}px`;el.style.top=`${r.top+dy}px`;el.style.setProperty('transform',transform,'important');el.style.setProperty('opacity',String(opacity),'important');};
+    const tick=now=>{
+      if(!state.settings.enabled || !visual.isConnected || !findExactLegendLootElement(item) || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
+      const r=visual.getBoundingClientRect(); if(!r.width||!r.height){cleanup();return;}
+      const t=Math.max(0,now-begin-wait), ready=now-begin>=wait;
+      const s=state.settings, colors=s.animateColors&&!s.staticColors?getActivePaletteColors():[s.itemColor,s.lootColor];
+      const c=colors[0]||'#ffd35a', c2=colors[1]||c;
+      const p=ready&&s.itemPortal&&t<1500, sh=ready&&s.itemShatter&&t>=(s.itemPortal?1500:0)&&t<(s.itemPortal?3500:2000);
+      const q=Math.max(0,Math.min(1,(t-(s.itemPortal?1500:0))/2000));
+      const scanStart=(s.itemPortal?1500:0)+(s.itemShatter?2000:0);
+      const scanning=ready&&s.itemScan&&t>=scanStart&&t<scanStart+1200;
+      const scanProgress=Math.max(0,Math.min(1,(t-scanStart)/1200));
+      const scale=s.itemBreath?1+.1*(1-Math.cos(t*Math.PI/1000)):1;
+      const spin=s.itemSpin?t*360/2000:0;
+      const active=ready&&(p||sh||scanning||s.itemSpin||s.itemBreath);
+      hide(active || (!ready && (s.itemPortal || s.itemShatter || s.itemScan))); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
+      place(main,r,0,0,`perspective(180px) rotateY(${spin}deg) scale(${scale*(p?Math.max(.05,Math.min(1,(t-500)/800)):1)})`,p?Math.max(0,Math.min(1,(t-500)/500)):1);
+      if(scanning) {
+        main.style.setProperty('transform','none','important');
+        main.style.setProperty('clip-path',`inset(0 0 ${(1-scanProgress)*100}% 0)`,'important');
+      } else main.style.removeProperty('clip-path');
+      show(scanLine,scanning);
+      if(scanning){
+        scanLine.style.left=`${r.left-3}px`; scanLine.style.top=`${r.top+r.height*scanProgress-1}px`;
+        scanLine.style.width=`${r.width+6}px`;
+        scanLine.style.background=`linear-gradient(90deg,transparent,${c},${c2},${c},transparent)`;
+        scanLine.style.boxShadow=`0 0 5px ${c},0 0 12px ${c2}`;
+      }
+      main.style.filter=`drop-shadow(0 0 4px ${c})`;
+      portal.style.left=`${r.left-r.width*.5}px`;portal.style.top=`${r.top-r.height*.5}px`;portal.style.width=`${r.width*2}px`;portal.style.height=`${r.height*2}px`;portal.style.background=`conic-gradient(transparent,${c},transparent,${c2},transparent)`;portal.style.maskImage='radial-gradient(transparent 45%,black 55%,black 65%,transparent 72%)';portal.style.transform=`rotate(${t*.4}deg) scale(${Math.sin(Math.PI*Math.min(1,t/1500))+.3})`;portal.style.opacity=String(Math.sin(Math.PI*Math.min(1,t/1500)));
+      for(const {el,x,y} of pieces){show(el,sh);const spread=36*Math.pow(1-Math.max(0,(q-.25)/.75),2);place(el,r,(x-1.5)*spread,(y-1.5)*spread,`rotate(${(x-y)*spread}deg)`,1);el.style.filter=`drop-shadow(0 0 2px ${c})`;}
+      frame=requestAnimationFrame(tick);
+    };
+    for(const el of [main,portal,scanLine,...pieces.map(p=>p.el)]) show(el,false);
+    if(state.settings.itemPortal || state.settings.itemShatter || state.settings.itemScan) hide(true);
+    frame=requestAnimationFrame(tick);
+  }
+
+  const lpItemOrbits = new Map();
+  function stopItemOrbits() {
+    for (const job of [...lpItemOrbits.values()]) job();
+  }
+  function updateItemOrbit(item, key) {
+    if (!state.settings.enabled || !state.settings.orbitItems) return;
+    key = key || item;
+    if (lpItemOrbits.has(key || item)) return;
+    const target = getLegendBurstTarget(item);
+    if (!target) return;
+    const visual = target.element;
+    const layer = document.createElement("div");
+    layer.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2147483645;";
+    layer.setAttribute("aria-hidden", "true");
+    const computed = getComputedStyle(visual);
+    const rect = visual.getBoundingClientRect();
+    const particles = Array.from({length: 7}, (_, i) => {
+      const icon = visual.cloneNode(true);
+      if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
+      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      const size = .32 + Math.random() * .28;
+      icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${computed.background};pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
+      layer.append(icon);
+      return {icon, size, phase: (i + Math.random() * .7) * Math.PI * 2 / 7, speed: (.45 + Math.random() * .85) * (i % 3 === 0 ? -1 : 1), radius: 9 + Math.random() * 18};
+    });
+    document.body.append(layer);
+    let frame = 0, last = performance.now(), elapsed = 0;
+    const cleanup = () => { cancelAnimationFrame(frame); layer.remove(); lpItemOrbits.delete(key); };
+    lpItemOrbits.set(key, cleanup);
+    const tick = now => {
+      if (!state.settings.enabled || !state.settings.orbitItems || !visual.isConnected || !findExactLegendLootElement(item)) { cleanup(); return; }
+      const r = visual.getBoundingClientRect();
+      if (!r.width || !r.height) { cleanup(); return; }
+      elapsed += Math.min(100, now-last) / 1000 * Math.max(.4, Math.min(2, Number(state.settings.pulseSpeed || 100)/100)); last = now;
+      const colors = state.settings.animateColors && !state.settings.staticColors ? getActivePaletteColors() : [state.settings.itemColor];
+      particles.forEach((p,i) => {
+        const a = p.phase + elapsed * p.speed;
+        const x = r.left + r.width/2 + Math.cos(a)*(r.width/2+p.radius);
+        const y = r.top + r.height/2 + Math.sin(a)*(r.height/2+p.radius);
+        p.icon.style.setProperty("transform", `translate(${x-rect.width/2}px,${y-rect.height/2}px) scale(${p.size})`, "important");
+        p.icon.style.setProperty("opacity", String(.35 + .65 * (.5 + .5*Math.sin(elapsed*2+p.phase))), "important");
+        p.icon.style.filter = `drop-shadow(0 0 4px ${colors[i % colors.length] || "#ffd35a"})`;
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  const lpMeteorJobs = new Set();
+  function stopMeteors() {
+    for (const job of [...lpMeteorJobs]) job();
+  }
+  function launchMeteor(item, delay) {
+    let frame = 0, timer = 0, layer = null, visual = null, oldOpacity = "", oldPriority = "";
+    const cleanup = () => {
+      clearTimeout(timer); cancelAnimationFrame(frame); layer?.remove();
+      if (visual) { if (oldOpacity) visual.style.setProperty("opacity", oldOpacity, oldPriority); else visual.style.removeProperty("opacity"); }
+      lpMeteorJobs.delete(cleanup);
+    };
+    lpMeteorJobs.add(cleanup);
+    timer = setTimeout(() => {
+      const target = getLegendBurstTarget(item);
+      if (!target || !(state.settings.fallingStar || state.settings.itemZoomReveal) || !state.settings.enabled) { cleanup(); return; }
+      const fall = !!state.settings.fallingStar, zoom = !!state.settings.itemZoomReveal;
+      const flightMs = fall ? 1200 : 0, zoomMs = zoom ? 800 : 0;
+      visual = target.element;
+      const rect = visual.getBoundingClientRect();
+      const icon = visual.cloneNode(true);
+      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      const computed = getComputedStyle(visual);
+      const colors = state.settings.animateColors && !state.settings.staticColors
+        ? getActivePaletteColors()
+        : [state.settings.itemColor, state.settings.lootColor, state.settings.mapColor];
+      const [c1, c2, c3] = colors;
+      icon.style.cssText = `position:absolute;left:50%;top:50%;width:${rect.width}px;height:${rect.height}px;transform:translate(-50%,-50%);background:${computed.background};opacity:1;filter:drop-shadow(0 0 9px ${c1});pointer-events:none;`;
+      oldOpacity = visual.style.getPropertyValue("opacity"); oldPriority = visual.style.getPropertyPriority("opacity");
+      visual.style.setProperty("opacity", "0", "important");
+      layer = document.createElement("div");
+      layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
+      const head = document.createElement("div"); head.style.cssText = "position:absolute;width:0;height:0;";
+      const tail = document.createElement("div"); tail.style.cssText = `position:absolute;bottom:0;left:-12px;width:24px;height:140px;transform-origin:bottom center;background:linear-gradient(to top,${c1},${c2}99,${c3}00);filter:blur(4px);border-radius:50%;`;
+      head.append(tail,icon); layer.append(head); document.body.append(layer);
+      const map = document.querySelector(".game-layer") || document.getElementById("base");
+      const bounds = map?.getBoundingClientRect();
+      const startX = Math.max(20, target.x - 160), startY = Math.min(Math.max(0, bounds?.top || 0) + 100, Math.max(0, target.y - 40));
+      const begin = performance.now(); let landed = false;
+      const particles = Array.from({length:24}, (_,i) => { const e=document.createElement("div"); e.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${colors[i % colors.length]};box-shadow:0 0 7px ${colors[i % colors.length]};display:none;`; layer.append(e); return e; });
+      const ring=document.createElement("div"); ring.style.cssText=`position:absolute;width:36px;height:36px;border:2px solid ${c2};border-radius:50%;box-shadow:0 0 12px ${c1};display:none;`; layer.append(ring);
+      const tick = now => {
+        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || !findExactLegendLootElement(item)) { cleanup(); return; }
+        const r=visual.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+        const elapsed = now-begin;
+        const t=fall ? Math.min(1,elapsed/flightMs) : 1, q=t*t;
+        if(t<1){head.style.left=`${startX+(x-startX)*q}px`;head.style.top=`${startY+(y-startY)*q}px`;tail.style.transform=`rotate(${-Math.atan2(x-startX,y-startY)*180/Math.PI}deg)`;}
+        else {
+          const after = Math.max(0, elapsed-flightMs);
+          if (zoom && after < zoomMs) {
+            tail.style.display="none"; head.style.left=`${x}px`; head.style.top=`${y}px`;
+            const p=Math.min(1,after/zoomMs), scale=1+2*Math.pow(1-p,2);
+            icon.style.transform=`translate(-50%,-50%) scale(${scale})`;
+          } else if(!landed){landed=true;head.remove();if(oldOpacity)visual.style.setProperty("opacity",oldOpacity,oldPriority);else visual.style.removeProperty("opacity");}
+          if (!fall) { if (after>=zoomMs) {cleanup();return;} frame=requestAnimationFrame(tick);return; }
+          const u=Math.min(1,after/550); ring.style.display="block";ring.style.left=`${x-18}px`;ring.style.top=`${y-18}px`;ring.style.transform=`scale(${1+u*3})`;ring.style.opacity=1-u;
+          particles.forEach((e,i)=>{const a=i*Math.PI*2/24, d=u*(35+(i%5)*12);e.style.display="block";e.style.left=`${x+Math.cos(a)*d}px`;e.style.top=`${y+Math.sin(a)*d}px`;e.style.opacity=1-u;});
+          if(u>=1 && after>=zoomMs){cleanup();return;}
+        }
+        frame=requestAnimationFrame(tick);
+      }; frame=requestAnimationFrame(tick);
+    },delay);
+  }
+
   function stopLootTimedEffects() {
-    document.getElementById("lp-ni-aurora-panel-glow")?.remove();
+    stopMeteors();
+    stopItemOrbits();
+    stopExtraItems();
+    setDimScreen(false);
+    document.querySelectorAll(".lp-ni-aurora-panel-glow").forEach(el => el.remove());
     if (state.lootEffectTimer) {
       clearInterval(state.lootEffectTimer);
       state.lootEffectTimer = null;
     }
 
+    hideLootWindowGlow();
     state.lootEffectDeadline = 0;
     state.__animationsSynced = false;
     window.__lpCurrentLegendItem = null;
@@ -2898,32 +3279,38 @@
     document.addEventListener("click", handleLootAction, true);
   }
 
-  function startLootTimedEffects(item) {
+  function startLootTimedEffects(item, batch = [item]) {
     stopLootTimedEffects();
     window.__lpCurrentLegendItem = item;
 
     const startedAt = Date.now();
     let legendWasVisible = false;
     let missingTicks = 0;
+    let boundWindow = null;
+    let boundElements = new Set();
+    const meteorSeen = new Set();
+    const identity = candidate => String(candidate?.id ?? candidate?.lootId ?? candidate?.itemId ?? "");
+    const ids = new Set(batch.map(identity).filter(Boolean));
 
     const update = () => {
+      if (state.lootEffectTimer === null) return;
       const testItem = String(item?.id ?? item?.lootId ?? "").startsWith("lp-test-");
-      const itemIds = [item?.id, item?.lootId, item?.itemId].filter(v => v !== undefined && v !== null).map(String);
-      const liveLegend = testItem ? item : getLootItems().find(candidate => {
-        if (!isLegendary(candidate)) return false;
-        const candidateIds = [candidate?.id, candidate?.lootId, candidate?.itemId].filter(v => v !== undefined && v !== null).map(String);
-        return itemIds.some(id => candidateIds.includes(id));
-      });
-
-      if (!liveLegend) {
+      const liveLegends = testItem ? [item] : getLootItems().filter(candidate => isLegendary(candidate) && ids.has(identity(candidate)));
+      const matches = liveLegends.map(candidate => ({candidate, element: findExactLegendLootElement(candidate)})).filter(match => match.element);
+      const match = matches.find(match => !boundWindow || boundElements.has(match.element));
+      if (!liveLegends.length || (boundWindow && !match)) {
         stopLootTimedEffects();
         return;
       }
-
-      const legendElement = findExactLegendLootElement(item);
+      const legendElement = match?.element || null;
+      if (match) window.__lpCurrentLegendItem = match.candidate;
       const lootWindow = legendElement?.closest?.(".loot-window") || null;
 
       if (lootWindow && legendElement) {
+        if (boundWindow && boundWindow !== lootWindow) { stopLootTimedEffects(); return; }
+        boundWindow = lootWindow;
+        const visibleLegends = matches.map(match => match.element).filter(el => lootWindow.contains(el));
+        boundElements = new Set(visibleLegends);
         legendWasVisible = true;
         missingTicks = 0;
 
@@ -2933,6 +3320,19 @@
           return;
         }
 
+        if ((state.settings.fallingStar || state.settings.itemZoomReveal) && state.settings.enabled) {
+          let stagger = 0;
+          for (const entry of matches) {
+            const key = identity(entry.candidate);
+            if (!meteorSeen.has(key) && lootWindow.contains(entry.element)) {
+              meteorSeen.add(key); launchMeteor(entry.candidate, stagger++ * 300);
+            }
+          }
+        }
+        for (const entry of matches) {
+          if (lootWindow.contains(entry.element)) { updateItemOrbit(entry.candidate, identity(entry.candidate)); updateExtraItem(entry.candidate, identity(entry.candidate)); }
+        }
+        setDimScreen(state.settings.dimScreen && state.settings.enabled);
         if (state.settings.screenFlash) {
           const flash = document.getElementById("lp-screen-flash");
 
@@ -2945,11 +3345,12 @@
         if (currentBorder && !currentBorder.classList.contains("lp-loot-window-glow")) {
           hideLootWindowGlow();
         }
-        showLootWindowGlow(lootWindow);
+        showLootWindowGlow(lootWindow, visibleLegends);
 
         if (state.settings.itemGlow) {
+          const targets = new Set(visibleLegends);
           for (const element of state.activeGlowElements) {
-            if (element !== legendElement) {
+            if (!targets.has(element)) {
               element.classList.remove("lp-loot-glow");
               element.style.removeProperty("animation");
               element.style.removeProperty("animation-delay");
@@ -2958,13 +3359,15 @@
             }
           }
           state.activeGlowElements.clear();
-          legendElement.classList.add("lp-loot-glow");
-          state.activeGlowElements.add(legendElement);
+          for (const element of targets) {
+            element.classList.add("lp-loot-glow");
+            state.activeGlowElements.add(element);
+          }
         }
 
         if (!state.__animationsSynced) {
           state.__animationsSynced = true;
-          requestAnimationFrame(() => restartLegendAnimationsTogether());
+          requestAnimationFrame(() => { if (state.lootEffectTimer !== null && state.__animationsSynced) restartLegendAnimationsTogether(); });
         }
 
         return;
@@ -2982,8 +3385,8 @@
       }
     };
 
-    update();
     state.lootEffectTimer = setInterval(update, 100);
+    update();
   }
 
   function flashScreenFor(durationMs) {
@@ -3647,6 +4050,8 @@
   }
 
   function destroy() {
+    setDimScreen(false);
+    document.getElementById("lp-dim-screen")?.remove();
     state.orbitSparksCleanup?.();
     stopCurrentLegendSound();
     removeTestLootWindow();
@@ -3654,6 +4059,7 @@
     clearInterval(state.timer);
     document.getElementById(`${ID}-styles`)?.remove();
     document.getElementById("lp-screen-flash")?.remove();
+    document.getElementById("lp-statistics")?.remove();
     document.getElementById("lp-settings")?.remove();
     document.getElementById("lp-mini-button")?.remove();
     delete pageWindow.LegendaryPulse;
@@ -3670,6 +4076,8 @@
     }
     if (typeof state.settings.burstAnimation !== "boolean") state.settings.burstAnimation = true;
     if (typeof state.settings.screenShake !== "boolean") state.settings.screenShake = true;
+    if (typeof state.settings.dimScreen !== "boolean") state.settings.dimScreen = true;
+    state.settings.dimScreenStrength = Math.max(0, Math.min(100, Math.round(Number.isFinite(Number(state.settings.dimScreenStrength ?? 40)) ? Number(state.settings.dimScreenStrength ?? 40) : 40)));
     if (typeof state.settings.screenCrack !== "boolean") state.settings.screenCrack = true;
     if (typeof state.settings.legendaryLightning !== "boolean") state.settings.legendaryLightning = true;
     state.settings.screenShakeStrength = Math.max(10, Math.min(200, Number(state.settings.screenShakeStrength ?? 100)));
@@ -3691,6 +4099,8 @@
     state.settings.glowSize = Math.max(40, Math.min(200, Number(state.settings.glowSize)));
     injectStyles();
     createUi();
+    lpRegisterCharacter();
+    setInterval(lpRegisterCharacter, 1500);
     initLootWindowActionWatcher();
     startOrbitSparks();
     updateCssVars();
@@ -3788,6 +4198,16 @@
     screenShake: true,
     screenShakeStrength: 100,
     screenCrack: true,
+    fallingStar: true,
+    itemZoomReveal: true,
+    orbitItems: true,
+    itemPortal: false,
+    itemSpin: false,
+    itemBreath: false,
+    itemShatter: false,
+    itemScan: false,
+    dimScreen: true,
+    dimScreenStrength: 40,
     legendaryLightning: true,
     screenFlash: true,
     itemGlow: true,
@@ -5167,9 +5587,6 @@
 
         <div class="lp-panel-body">
           ${checkboxRow("enabled", "Dodatek aktywny")}
-          <label class="lp-setting"><span>Tylko iskierki (bez wirujących animacji)</span>
-            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
-          </label>
           <label class="lp-setting"><span>Animacja obramowania</span>
             <select id="lp-border-animation" style="max-width:145px;background:#181723;color:white;border:1px solid #555;border-radius:5px;padding:5px">
               <option value="travel">Wędrująca poświata</option>
@@ -5188,7 +5605,23 @@
             <input id="lp-screen-shake-strength" type="range" min="10" max="200" step="5" value="${state.settings.screenShakeStrength}" style="width:100%;">
           </div>
           ${checkboxRow("screenCrack", "Pęknięcie ekranu")}
+          ${checkboxRow("dimScreen", "Przyciemnienie mapy")}
+          <div id="lp-dim-strength-wrap" style="margin:4px 0 8px;display:${state.settings.dimScreen ? "block" : "none"};">
+            <div class="lp-row"><span>Stopień przyciemnienia</span><strong style="margin-left: 6px" id="lp-dim-strength-value">${state.settings.dimScreenStrength}%</strong></div>
+            <input id="lp-dim-strength" type="range" min="0" max="100" step="1" value="${state.settings.dimScreenStrength}" style="width:100%;">
+          </div>
           ${checkboxRow("legendaryLightning", "Błyskawice do legendy")}
+          <label class="lp-setting"><span>Iskierki</span>
+            <input id="lp-orbit-sparkles" type="checkbox" ${state.settings.orbitSparkles !== false ? "checked" : ""}>
+          </label>
+          ${checkboxRow("fallingStar", "Spadająca gwiazda")}
+          ${checkboxRow("itemZoomReveal", "Powiększenie legendy")}
+          ${checkboxRow("orbitItems", "Wirujące przedmioty")}
+          ${checkboxRow("itemPortal", "Teleportacja")}
+          ${checkboxRow("itemSpin", "Obrót 360°")}
+          ${checkboxRow("itemBreath", "Oddech legendy")}
+          ${checkboxRow("itemShatter", "Rozpad i odbudowa")}
+          ${checkboxRow("itemScan", "Skaner legendy")}
           ${checkboxRow("screenFlash", "Obramowanie mapy")}
           ${checkboxRow("itemGlow", "Podświetlenie itemu")}
           ${checkboxRow("centerMessage", "Wiadomość ekranowa")}
@@ -5314,6 +5747,7 @@
           </div>
 
           <div class="lp-actions">
+            <button class="lp-btn secondary" id="lp-stats" type="button">STATYSTYKI</button>
             <button class="lp-btn" id="lp-test" type="button">TEST LEGENDY</button>
             <button class="lp-btn secondary" id="lp-reset" type="button">RESET</button>
           </div>
@@ -5330,6 +5764,7 @@
         e.stopPropagation();
         setPanel(false);
       });
+      panel.querySelector("#lp-stats").addEventListener("click", lpOpenHistory);
       panel.querySelector("#lp-test").addEventListener("click", () => {
         runLootWindowTest();
       });
@@ -5345,6 +5780,11 @@
         input.addEventListener("change", () => {
           const key = input.dataset.lpSetting;
           state.settings[key] = input.checked;
+          if (key === "dimScreen") {
+            if (!input.checked) setDimScreen(false);
+            const wrap = panel.querySelector("#lp-dim-strength-wrap");
+            if (wrap) wrap.style.display = input.checked ? "block" : "none";
+          }
           saveSettings();
 
           if (key === "screenShake") {
@@ -5352,6 +5792,14 @@
             if (wrap) wrap.style.display = input.checked ? "block" : "none";
           }
         });
+      });
+
+      panel.querySelector("#lp-dim-strength")?.addEventListener("input", e => {
+        state.settings.dimScreenStrength = Number(e.target.value);
+        panel.querySelector("#lp-dim-strength-value").textContent = `${state.settings.dimScreenStrength}%`;
+        const overlay = document.getElementById("lp-dim-screen");
+        if (overlay?.dataset.active === "1") overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
+        saveSettings();
       });
 
       const shakeStrengthInput = panel.querySelector("#lp-screen-shake-strength");
@@ -5569,6 +6017,15 @@
     panel.querySelectorAll("[data-lp-setting]").forEach(input => {
       input.checked = !!state.settings[input.dataset.lpSetting];
     });
+
+    const dimWrap = panel.querySelector("#lp-dim-strength-wrap");
+    if (dimWrap) dimWrap.style.display = state.settings.dimScreen ? "block" : "none";
+    const dimInput = panel.querySelector("#lp-dim-strength");
+    const dimValue = panel.querySelector("#lp-dim-strength-value");
+    if (dimInput) dimInput.value = String(state.settings.dimScreenStrength);
+    if (dimValue) dimValue.textContent = `${state.settings.dimScreenStrength}%`;
+    const dimOverlay = document.getElementById("lp-dim-screen");
+    if (dimOverlay?.dataset.active === "1") dimOverlay.style.opacity = String(state.settings.dimScreenStrength / 100);
 
     const shakeStrengthWrap = panel.querySelector("#lp-screen-shake-strength-wrap");
     const shakeStrengthInput = panel.querySelector("#lp-screen-shake-strength");
@@ -5907,6 +6364,121 @@
     }
   }
 
+  const lpWorld = location.hostname.split('.')[0];
+  const lpRegion = location.hostname.split('.').slice(1).join('.');
+  const lpHistoryKey = 'legendaryPulse.history.v1.' + location.hostname;
+  const lpGlobalHistory = 'legendaryPulse.history.v2.' + lpRegion;
+  let lpRosterSignature = '';
+  function lpCurrentCharacter() {
+    const h = pageWindow.Engine?.hero?.d || pageWindow.hero;
+    if (!h?.nick || h.id == null) return null;
+    return {name: String(h.nick), id: String(h.id), world: lpWorld, lvl: h.lvl, prof: h.prof, account: String(h.account ?? '')};
+  }
+  function lpCharKey(c) { return String(c.world).toLowerCase() + ':' + String(c.id); }
+  function lpReadCharacters() {
+    const current = lpCurrentCharacter();
+    if (!current) return [];
+    let source = pageWindow.Engine?.characterList?.list;
+    const matches = c => String(c?.id) === current.id && String(c?.world).toLowerCase() === lpWorld;
+    if (!Array.isArray(source) || !source.some(matches)) {
+      try {
+        const lists = JSON.parse(localStorage.getItem('Margonem') || '{}').charlist || {};
+        const candidates = Object.values(lists).filter(v => Array.isArray(v) && v.some(matches));
+        source = current.account ? lists[current.account] : candidates.length === 1 ? candidates[0] : [];
+      } catch (_) { source = []; }
+    }
+    const roster = new Map();
+    if (Array.isArray(source) && source.some(matches)) for (const c of source) {
+      if (!c?.nick || c.id == null || !c.world) continue;
+      const entry = {name: String(c.nick), id: String(c.id), world: String(c.world).toLowerCase(), lvl: c.lvl, prof: c.prof};
+      roster.set(lpCharKey(entry), entry);
+    }
+    roster.set(lpCharKey(current), current);
+    return [...roster.values()];
+  }
+  function lpRegisterCharacter(refresh = true) {
+    const current = lpCurrentCharacter();
+    const signature = JSON.stringify(lpReadCharacters());
+    if (signature !== lpRosterSignature) {
+      lpRosterSignature = signature;
+      if (refresh && document.getElementById('lp-statistics')) lpRenderHistory();
+    }
+    return current;
+  }
+  function lpReadHistory() {
+    try {
+      const stored = GM_getValue(lpGlobalHistory, []);
+      const history = Array.isArray(stored) ? stored : [];
+      const legacy = JSON.parse(localStorage.getItem(lpHistoryKey) || '[]');
+      // Preserve multiplicity of identical legacy drops during one-time import.
+      const marker = lpGlobalHistory + '.imported.' + location.hostname;
+      if (!GM_getValue(marker, false) && Array.isArray(legacy)) {
+        history.push(...legacy);
+        GM_setValue(lpGlobalHistory, history);
+        GM_setValue(marker, true);
+      }
+      return history;
+    } catch (_) { return []; }
+  }
+  function lpRecordHistory(items) {
+    const real = items.filter(i => !String(i.id ?? i.lootId ?? '').startsWith('lp-test-'));
+    const hero = lpCurrentCharacter();
+    if (!real.length || !hero) return;
+    try {
+      const history = lpReadHistory(), now = Date.now();
+      for (const i of real) history.push({time:now,name:String(i.name || 'Legenda'),character:hero.name,characterId:hero.id,world:hero.world});
+      GM_setValue(lpGlobalHistory, history);
+      if (document.getElementById('lp-statistics')) lpRenderHistory();
+    } catch (e) { console.warn('[Legendary Pulse] Zapis historii:', e); }
+  }
+  function lpRenderHistory() {
+    const panel = document.getElementById('lp-statistics');
+    if (!panel) return;
+    lpRegisterCharacter(false);
+    const known = lpReadCharacters();
+    const world = panel.querySelector('[data-lp-world]');
+    const character = panel.querySelector('[data-lp-character]');
+    const previousWorld = world.value, previous = character.value;
+    world.replaceChildren(new Option('Wszystkie serwery', ''));
+    for (const w of [...new Set(known.map(c=>c.world))].sort()) world.add(new Option(w,w));
+    world.value = [...world.options].some(o=>o.value===previousWorld) ? previousWorld : '';
+    const visible = known.filter(c=>!world.value || c.world===world.value);
+    character.replaceChildren(new Option('Wszystkie postacie', ''));
+    for (const c of visible.sort((a,b)=>a.name.localeCompare(b.name,'pl') || a.world.localeCompare(b.world))) character.add(new Option(`${c.name} [${c.lvl ?? '?'}${c.prof ?? ''}] – ${c.world}`,lpCharKey(c)));
+    character.value = [...character.options].some(o=>o.value===previous) ? previous : '';
+    const rows = lpReadHistory().filter(r=>{
+      const matches = visible.filter(c=>c.world===r.world && (r.characterId ? c.id===String(r.characterId) : c.name===r.character));
+      return matches.length===1 && (!character.value || lpCharKey(matches[0])===character.value);
+    }).sort((a,b)=>b.time-a.time);
+    const now = new Date(), today = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+    const week = today - ((now.getDay()+6)%7)*86400000;
+    const month = new Date(now.getFullYear(),now.getMonth(),1).getTime();
+    const counts = [rows.length, rows.filter(x=>x.time>=today).length, rows.filter(x=>x.time>=week).length, rows.filter(x=>x.time>=month).length];
+    panel.querySelectorAll('[data-lp-count]').forEach((el,i)=>el.textContent=counts[i]);
+    const list = panel.querySelector('[data-lp-history]'); list.replaceChildren();
+    const query = panel.querySelector('input').value.toLowerCase();
+    for (const r of rows.filter(x=>x.name.toLowerCase().includes(query))) {
+      const el = document.createElement('div'); el.style.cssText='padding:9px 4px;border-bottom:1px solid #39313f';
+      const name = document.createElement('div'); name.style.color='#e8c477'; name.textContent=r.name;
+      const info = document.createElement('small'); info.style.color='#aaa'; info.textContent=new Date(r.time).toLocaleString('pl-PL')+' • '+r.character+' • '+r.world;
+      el.append(name,info); list.append(el);
+    }
+    if (!list.children.length) list.textContent='Brak legend do wyświetlenia.';
+  }
+  function lpOpenHistory() {
+    let p = document.getElementById('lp-statistics');
+    if (p) { p.remove(); return; }
+    p=document.createElement('div'); p.id='lp-statistics';
+    p.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#18151e;color:#eee;border:1px solid #a18a60;border-radius:10px;box-shadow:0 8px 40px #000b;z-index:2147483646;font:13px Arial,sans-serif;box-sizing:border-box';
+    p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;cursor:move"><strong style="color:#e8c477;font-size:16px">Legendary Pulse – Statystyki</strong><button type="button" style="cursor:pointer">×</button></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">'+['Ogółem','Dzisiaj','Ten tydzień','Ten miesiąc'].map(t=>'<div style="background:#27222e;padding:10px;border-radius:6px">'+t+'<div data-lp-count style="font-size:24px;color:#e8c477">0</div></div>').join('')+'</div><strong>Historia legend</strong><select data-lp-world style="background:#27222e;color:white;padding:6px"></select><select data-lp-character style="background:#27222e;color:white;padding:6px"></select><input placeholder="Szukaj przedmiotu..." style="background:#27222e;color:white;padding:7px;border:1px solid #51465c"><div data-lp-history style="overflow:auto;min-height:70px;max-height:38vh"></div><small style="color:#aaa">Wykryte łupy aktualnego konta • zapis lokalny • testy nie są liczone</small>';
+    document.body.append(p);
+    p.querySelector('button').onclick=()=>p.remove();
+    p.querySelectorAll('select').forEach(el=>el.onchange=lpRenderHistory); p.querySelector('input').oninput=lpRenderHistory;
+    const header=p.firstElementChild;
+    header.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=p.getBoundingClientRect(), dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);header.onpointermove=v=>{p.style.transform='none';p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,v.clientX-dx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,v.clientY-dy))+'px';};header.onpointerup=header.onpointercancel=()=>{header.onpointermove=null;};});
+    lpRenderHistory();
+  }
+
   function scanLoot() {
     if (!state.settings.enabled) return;
 
@@ -5927,6 +6499,8 @@
       }
     }
 
+    if (newLegendaries.length > 0) { lpRecordHistory(newLegendaries); startLootTimedEffects(newLegendaries[0], newLegendaries); }
+
     if (newLegendaries.length > 0 && state.settings.clanMessage) {
       void sendClanMessage(newLegendaries);
     }
@@ -5939,7 +6513,7 @@
   function findExactLegendLootElement(item) {
     if (!item) return null;
 
-    const ids = [item.lootId, item.id, item.itemId]
+    const ids = [item.lootId ?? item.id ?? item.itemId]
       .filter(v => v !== undefined && v !== null && String(v).length > 0)
       .map(v => String(v));
 
@@ -5948,7 +6522,7 @@
     if (isOldInterface()) {
       for (const id of ids) {
         const found = document.getElementById(`loot${id}`);
-        if (found && found.closest("#loots")) return found;
+        if (found && found.closest("#loots") && found.getClientRects().length && found.closest("#loots").getClientRects().length && getComputedStyle(found.closest("#loots")).visibility !== "hidden") return found;
       }
       return null;
     }
@@ -6397,11 +6971,7 @@
     playLegendLightning(item);
     state.lastDetectedAt = Date.now();
 
-    if (testMode) {
-      startLootTimedEffects(item);
-    } else {
-      startLootTimedEffects(item);
-    }
+    if (testMode || !suppressClanMessage) startLootTimedEffects(item);
 
     if (state.settings.burstAnimation) {
       playBurstAnimation(item);
@@ -6621,7 +7191,7 @@
     return lootWindow.closest(".border-window") || lootWindow.parentElement;
   }
 
-  function showLootWindowGlow(lootWindow) {
+  function showLootWindowGlow(lootWindow, legendaryElements = []) {
     const borderWindow = getLootBorderWindow(lootWindow);
     if (!borderWindow) return;
 
@@ -6645,8 +7215,7 @@
       overlay.style.height = `${rect.height}px`;
       overlay.style.display = rect.width > 0 && rect.height > 0 ? "block" : "none";
       lootWindow.querySelectorAll(".lp-aurora-legend-panel").forEach(el => el.classList.remove("lp-aurora-legend-panel"));
-      const innerPanel = lootWindow.querySelector(".loot-wrapper") || lootWindow.querySelector(".loot");
-      innerPanel?.classList.add("lp-aurora-legend-panel");
+      for (const el of legendaryElements) el.classList.add("lp-aurora-legend-panel");
       return;
     }
 
@@ -6668,12 +7237,237 @@
     });
   }
 
+  function setDimScreen(active) {
+    const id = "lp-dim-screen";
+    let overlay = document.getElementById(id);
+    if (!active) {
+      if (overlay && overlay.dataset.active !== "0") {
+        overlay.dataset.active = "0";
+        overlay.style.opacity = "0";
+        setTimeout(() => { if (overlay.dataset.active === "0") overlay.remove(); }, 400);
+      }
+      return;
+    }
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = id;
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.style.cssText = "pointer-events:none!important;background:#000!important;opacity:0;transition:opacity 350ms ease;";
+    }
+    const oldInterface = isOldInterface();
+    const layer = oldInterface ? document.getElementById("base") : document.querySelector(".game-layer");
+    if (!layer) { overlay.remove(); return; }
+    const parent = oldInterface ? document.body : layer;
+    if (oldInterface) {
+      const rect = layer.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) { overlay.remove(); return; }
+      for (const [key, value] of Object.entries({position:"fixed",left:rect.left+"px",top:rect.top+"px",width:rect.width+"px",height:rect.height+"px",right:"auto",bottom:"auto","z-index":"447"})) overlay.style.setProperty(key,value,"important");
+    } else {
+      for (const [key, value] of Object.entries({position:"absolute",left:"0",top:"0",right:"0",bottom:"0",width:"auto",height:"auto","z-index":"10"})) overlay.style.setProperty(key,value,"important");
+    }
+    if (overlay.parentElement !== parent) {
+      parent.appendChild(overlay);
+      void overlay.offsetWidth;
+    }
+    overlay.dataset.active = "1";
+    overlay.style.opacity = String(state.settings.dimScreenStrength / 100);
+  }
+
+  const lpExtraJobs = new Map();
+  const lpExtraKeys = ['itemPortal','itemSpin','itemBreath','itemShatter','itemScan'];
+  function stopExtraItems() { for (const stop of [...lpExtraJobs.values()]) stop(); }
+  function updateExtraItem(item, key) {
+    if (!state.settings.enabled || !lpExtraKeys.some(k => state.settings[k]) || lpExtraJobs.has(key)) return;
+    const target = getLegendBurstTarget(item);
+    if (!target) return;
+    const visual = target.element, rect = visual.getBoundingClientRect();
+    const layer = document.createElement('div');
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none!important;overflow:hidden;z-index:2147483644;';
+    layer.setAttribute('aria-hidden','true');
+    const cs = getComputedStyle(visual);
+    function copy() {
+      const el = visual.cloneNode(true);
+      for (const n of [el,...el.querySelectorAll('[id]')]) n.removeAttribute('id');
+      if (visual.tagName === 'IMG') el.src = visual.currentSrc || visual.src;
+      el.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${cs.background};display:block!important;visibility:visible!important;opacity:1!important;animation:none!important;pointer-events:none!important;transform-origin:center;`;
+      layer.append(el); return el;
+    }
+    const main = copy();
+    const pieces = Array.from({length:16},(_,i)=>{const el=copy(), x=i%4,y=Math.floor(i/4); el.style.clipPath=`inset(${y*25}% ${75-x*25}% ${75-y*25}% ${x*25}%)`;return {el,x,y};});
+    const portal = document.createElement('div'); layer.append(portal);
+    portal.style.cssText='position:absolute;border-radius:50%;pointer-events:none;';
+    const scanLine = document.createElement('div'); layer.append(scanLine);
+    scanLine.style.cssText='position:absolute;height:2px;pointer-events:none!important;';
+    document.body.append(layer);
+    let frame=0, hidden=false, oldVisibility='', oldPriority='';
+    function hide(on) {
+      if(on && !hidden){oldVisibility=visual.style.getPropertyValue('visibility');oldPriority=visual.style.getPropertyPriority('visibility');visual.style.setProperty('visibility','hidden','important');hidden=true;}
+      if(!on && hidden){if(oldVisibility)visual.style.setProperty('visibility',oldVisibility,oldPriority);else visual.style.removeProperty('visibility');hidden=false;}
+    }
+    const cleanup=()=>{cancelAnimationFrame(frame);hide(false);layer.remove();lpExtraJobs.delete(key);};
+    lpExtraJobs.set(key,cleanup);
+    const begin=performance.now(), wait=(state.settings.fallingStar?1200:0)+(state.settings.itemZoomReveal?800:0)+600;
+    const show=(el,on)=>el.style.setProperty('display',on?'block':'none','important');
+    const place=(el,r,dx,dy,transform,opacity)=>{el.style.left=`${r.left+dx}px`;el.style.top=`${r.top+dy}px`;el.style.setProperty('transform',transform,'important');el.style.setProperty('opacity',String(opacity),'important');};
+    const tick=now=>{
+      if(!state.settings.enabled || !visual.isConnected || !findExactLegendLootElement(item) || !lpExtraKeys.some(k=>state.settings[k])){cleanup();return;}
+      const r=visual.getBoundingClientRect(); if(!r.width||!r.height){cleanup();return;}
+      const t=Math.max(0,now-begin-wait), ready=now-begin>=wait;
+      const s=state.settings, colors=s.animateColors&&!s.staticColors?getActivePaletteColors():[s.itemColor,s.lootColor];
+      const c=colors[0]||'#ffd35a', c2=colors[1]||c;
+      const p=ready&&s.itemPortal&&t<1500, sh=ready&&s.itemShatter&&t>=(s.itemPortal?1500:0)&&t<(s.itemPortal?3500:2000);
+      const q=Math.max(0,Math.min(1,(t-(s.itemPortal?1500:0))/2000));
+      const scanStart=(s.itemPortal?1500:0)+(s.itemShatter?2000:0);
+      const scanning=ready&&s.itemScan&&t>=scanStart&&t<scanStart+1200;
+      const scanProgress=Math.max(0,Math.min(1,(t-scanStart)/1200));
+      const scale=s.itemBreath?1+.1*(1-Math.cos(t*Math.PI/1000)):1;
+      const spin=s.itemSpin?t*360/2000:0;
+      const active=ready&&(p||sh||scanning||s.itemSpin||s.itemBreath);
+      hide(active || (!ready && (s.itemPortal || s.itemShatter || s.itemScan))); show(main,active&&!sh&&(!p||t>=500)); show(portal,p);
+      place(main,r,0,0,`perspective(180px) rotateY(${spin}deg) scale(${scale*(p?Math.max(.05,Math.min(1,(t-500)/800)):1)})`,p?Math.max(0,Math.min(1,(t-500)/500)):1);
+      if(scanning) {
+        main.style.setProperty('transform','none','important');
+        main.style.setProperty('clip-path',`inset(0 0 ${(1-scanProgress)*100}% 0)`,'important');
+      } else main.style.removeProperty('clip-path');
+      show(scanLine,scanning);
+      if(scanning){
+        scanLine.style.left=`${r.left-3}px`; scanLine.style.top=`${r.top+r.height*scanProgress-1}px`;
+        scanLine.style.width=`${r.width+6}px`;
+        scanLine.style.background=`linear-gradient(90deg,transparent,${c},${c2},${c},transparent)`;
+        scanLine.style.boxShadow=`0 0 5px ${c},0 0 12px ${c2}`;
+      }
+      main.style.filter=`drop-shadow(0 0 4px ${c})`;
+      portal.style.left=`${r.left-r.width*.5}px`;portal.style.top=`${r.top-r.height*.5}px`;portal.style.width=`${r.width*2}px`;portal.style.height=`${r.height*2}px`;portal.style.background=`conic-gradient(transparent,${c},transparent,${c2},transparent)`;portal.style.maskImage='radial-gradient(transparent 45%,black 55%,black 65%,transparent 72%)';portal.style.transform=`rotate(${t*.4}deg) scale(${Math.sin(Math.PI*Math.min(1,t/1500))+.3})`;portal.style.opacity=String(Math.sin(Math.PI*Math.min(1,t/1500)));
+      for(const {el,x,y} of pieces){show(el,sh);const spread=36*Math.pow(1-Math.max(0,(q-.25)/.75),2);place(el,r,(x-1.5)*spread,(y-1.5)*spread,`rotate(${(x-y)*spread}deg)`,1);el.style.filter=`drop-shadow(0 0 2px ${c})`;}
+      frame=requestAnimationFrame(tick);
+    };
+    for(const el of [main,portal,scanLine,...pieces.map(p=>p.el)]) show(el,false);
+    if(state.settings.itemPortal || state.settings.itemShatter || state.settings.itemScan) hide(true);
+    frame=requestAnimationFrame(tick);
+  }
+
+  const lpItemOrbits = new Map();
+  function stopItemOrbits() {
+    for (const job of [...lpItemOrbits.values()]) job();
+  }
+  function updateItemOrbit(item, key) {
+    if (!state.settings.enabled || !state.settings.orbitItems) return;
+    key = key || item;
+    if (lpItemOrbits.has(key || item)) return;
+    const target = getLegendBurstTarget(item);
+    if (!target) return;
+    const visual = target.element;
+    const layer = document.createElement("div");
+    layer.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2147483645;";
+    layer.setAttribute("aria-hidden", "true");
+    const computed = getComputedStyle(visual);
+    const rect = visual.getBoundingClientRect();
+    const particles = Array.from({length: 7}, (_, i) => {
+      const icon = visual.cloneNode(true);
+      if (visual.tagName === "IMG") icon.src = visual.currentSrc || visual.src;
+      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      const size = .32 + Math.random() * .28;
+      icon.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;background:${computed.background};pointer-events:none!important;transform-origin:center;display:block!important;visibility:visible!important;animation:none!important;opacity:1!important;`;
+      layer.append(icon);
+      return {icon, size, phase: (i + Math.random() * .7) * Math.PI * 2 / 7, speed: (.45 + Math.random() * .85) * (i % 3 === 0 ? -1 : 1), radius: 9 + Math.random() * 18};
+    });
+    document.body.append(layer);
+    let frame = 0, last = performance.now(), elapsed = 0;
+    const cleanup = () => { cancelAnimationFrame(frame); layer.remove(); lpItemOrbits.delete(key); };
+    lpItemOrbits.set(key, cleanup);
+    const tick = now => {
+      if (!state.settings.enabled || !state.settings.orbitItems || !visual.isConnected || !findExactLegendLootElement(item)) { cleanup(); return; }
+      const r = visual.getBoundingClientRect();
+      if (!r.width || !r.height) { cleanup(); return; }
+      elapsed += Math.min(100, now-last) / 1000 * Math.max(.4, Math.min(2, Number(state.settings.pulseSpeed || 100)/100)); last = now;
+      const colors = state.settings.animateColors && !state.settings.staticColors ? getActivePaletteColors() : [state.settings.itemColor];
+      particles.forEach((p,i) => {
+        const a = p.phase + elapsed * p.speed;
+        const x = r.left + r.width/2 + Math.cos(a)*(r.width/2+p.radius);
+        const y = r.top + r.height/2 + Math.sin(a)*(r.height/2+p.radius);
+        p.icon.style.setProperty("transform", `translate(${x-rect.width/2}px,${y-rect.height/2}px) scale(${p.size})`, "important");
+        p.icon.style.setProperty("opacity", String(.35 + .65 * (.5 + .5*Math.sin(elapsed*2+p.phase))), "important");
+        p.icon.style.filter = `drop-shadow(0 0 4px ${colors[i % colors.length] || "#ffd35a"})`;
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  const lpMeteorJobs = new Set();
+  function stopMeteors() {
+    for (const job of [...lpMeteorJobs]) job();
+  }
+  function launchMeteor(item, delay) {
+    let frame = 0, timer = 0, layer = null, visual = null, oldOpacity = "", oldPriority = "";
+    const cleanup = () => {
+      clearTimeout(timer); cancelAnimationFrame(frame); layer?.remove();
+      if (visual) { if (oldOpacity) visual.style.setProperty("opacity", oldOpacity, oldPriority); else visual.style.removeProperty("opacity"); }
+      lpMeteorJobs.delete(cleanup);
+    };
+    lpMeteorJobs.add(cleanup);
+    timer = setTimeout(() => {
+      const target = getLegendBurstTarget(item);
+      if (!target || !(state.settings.fallingStar || state.settings.itemZoomReveal) || !state.settings.enabled) { cleanup(); return; }
+      const fall = !!state.settings.fallingStar, zoom = !!state.settings.itemZoomReveal;
+      const flightMs = fall ? 1200 : 0, zoomMs = zoom ? 800 : 0;
+      visual = target.element;
+      const rect = visual.getBoundingClientRect();
+      const icon = visual.cloneNode(true);
+      for (const node of [icon, ...icon.querySelectorAll("[id]")]) node.removeAttribute("id");
+      const computed = getComputedStyle(visual);
+      const colors = state.settings.animateColors && !state.settings.staticColors
+        ? getActivePaletteColors()
+        : [state.settings.itemColor, state.settings.lootColor, state.settings.mapColor];
+      const [c1, c2, c3] = colors;
+      icon.style.cssText = `position:absolute;left:50%;top:50%;width:${rect.width}px;height:${rect.height}px;transform:translate(-50%,-50%);background:${computed.background};opacity:1;filter:drop-shadow(0 0 9px ${c1});pointer-events:none;`;
+      oldOpacity = visual.style.getPropertyValue("opacity"); oldPriority = visual.style.getPropertyPriority("opacity");
+      visual.style.setProperty("opacity", "0", "important");
+      layer = document.createElement("div");
+      layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden;";
+      const head = document.createElement("div"); head.style.cssText = "position:absolute;width:0;height:0;";
+      const tail = document.createElement("div"); tail.style.cssText = `position:absolute;bottom:0;left:-12px;width:24px;height:140px;transform-origin:bottom center;background:linear-gradient(to top,${c1},${c2}99,${c3}00);filter:blur(4px);border-radius:50%;`;
+      head.append(tail,icon); layer.append(head); document.body.append(layer);
+      const map = document.querySelector(".game-layer") || document.getElementById("base");
+      const bounds = map?.getBoundingClientRect();
+      const startX = Math.max(20, target.x - 160), startY = Math.min(Math.max(0, bounds?.top || 0) + 100, Math.max(0, target.y - 40));
+      const begin = performance.now(); let landed = false;
+      const particles = Array.from({length:24}, (_,i) => { const e=document.createElement("div"); e.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${colors[i % colors.length]};box-shadow:0 0 7px ${colors[i % colors.length]};display:none;`; layer.append(e); return e; });
+      const ring=document.createElement("div"); ring.style.cssText=`position:absolute;width:36px;height:36px;border:2px solid ${c2};border-radius:50%;box-shadow:0 0 12px ${c1};display:none;`; layer.append(ring);
+      const tick = now => {
+        if (!visual?.isConnected || (fall && !state.settings.fallingStar) || (zoom && !state.settings.itemZoomReveal) || !state.settings.enabled || !findExactLegendLootElement(item)) { cleanup(); return; }
+        const r=visual.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+        const elapsed = now-begin;
+        const t=fall ? Math.min(1,elapsed/flightMs) : 1, q=t*t;
+        if(t<1){head.style.left=`${startX+(x-startX)*q}px`;head.style.top=`${startY+(y-startY)*q}px`;tail.style.transform=`rotate(${-Math.atan2(x-startX,y-startY)*180/Math.PI}deg)`;}
+        else {
+          const after = Math.max(0, elapsed-flightMs);
+          if (zoom && after < zoomMs) {
+            tail.style.display="none"; head.style.left=`${x}px`; head.style.top=`${y}px`;
+            const p=Math.min(1,after/zoomMs), scale=1+2*Math.pow(1-p,2);
+            icon.style.transform=`translate(-50%,-50%) scale(${scale})`;
+          } else if(!landed){landed=true;head.remove();if(oldOpacity)visual.style.setProperty("opacity",oldOpacity,oldPriority);else visual.style.removeProperty("opacity");}
+          if (!fall) { if (after>=zoomMs) {cleanup();return;} frame=requestAnimationFrame(tick);return; }
+          const u=Math.min(1,after/550); ring.style.display="block";ring.style.left=`${x-18}px`;ring.style.top=`${y-18}px`;ring.style.transform=`scale(${1+u*3})`;ring.style.opacity=1-u;
+          particles.forEach((e,i)=>{const a=i*Math.PI*2/24, d=u*(35+(i%5)*12);e.style.display="block";e.style.left=`${x+Math.cos(a)*d}px`;e.style.top=`${y+Math.sin(a)*d}px`;e.style.opacity=1-u;});
+          if(u>=1 && after>=zoomMs){cleanup();return;}
+        }
+        frame=requestAnimationFrame(tick);
+      }; frame=requestAnimationFrame(tick);
+    },delay);
+  }
+
   function stopLootTimedEffects() {
+    stopMeteors();
+    stopItemOrbits();
+    stopExtraItems();
+    setDimScreen(false);
     if (state.lootEffectTimer) {
       clearInterval(state.lootEffectTimer);
       state.lootEffectTimer = null;
     }
 
+    hideLootWindowGlow();
     state.lootEffectDeadline = 0;
     state.__animationsSynced = false;
     window.__lpCurrentLegendItem = null;
@@ -6767,34 +7561,40 @@
     document.addEventListener("click", handleLootAction, true);
   }
 
-  function startLootTimedEffects(item) {
+  function startLootTimedEffects(item, batch = [item]) {
     stopLootTimedEffects();
     window.__lpCurrentLegendItem = item;
 
     const startedAt = Date.now();
     let lootWasVisible = false;
     let missingTicks = 0;
+    let boundWindow = null;
+    let boundElements = new Set();
+    const meteorSeen = new Set();
+    const identity = candidate => String(candidate?.id ?? candidate?.lootId ?? candidate?.itemId ?? "");
+    const ids = new Set(batch.map(identity).filter(Boolean));
 
     const update = () => {
+      if (state.lootEffectTimer === null) return;
       const testItem = String(item?.id ?? item?.lootId ?? "").startsWith("lp-test-");
-      const itemIds = [item?.id, item?.lootId, item?.itemId].filter(v => v !== undefined && v !== null).map(String);
-      const liveLegend = testItem ? item : getLootItems().find(candidate => {
-        if (!isLegendary(candidate)) return false;
-        const candidateIds = [candidate?.id, candidate?.lootId, candidate?.itemId].filter(v => v !== undefined && v !== null).map(String);
-        return itemIds.some(id => candidateIds.includes(id));
-      });
-
-      if (!liveLegend) {
+      const liveLegends = testItem ? [item] : getLootItems().filter(candidate => isLegendary(candidate) && ids.has(identity(candidate)));
+      const matches = liveLegends.map(candidate => ({candidate, element: findExactLegendLootElement(candidate)})).filter(match => match.element);
+      const match = matches.find(match => !boundWindow || boundElements.has(match.element));
+      if (!liveLegends.length || (boundWindow && !match)) {
         stopLootTimedEffects();
         return;
       }
-
-      const legendElement = findExactLegendLootElement(item);
+      const legendElement = match?.element || null;
+      if (match) window.__lpCurrentLegendItem = match.candidate;
       const lootWindow = isOldInterface()
         ? (legendElement?.closest?.("#loots") || null)
         : (legendElement?.closest?.(".loot-window") || null);
 
       if (lootWindow && legendElement) {
+        if (boundWindow && boundWindow !== lootWindow) { stopLootTimedEffects(); return; }
+        boundWindow = lootWindow;
+        const visibleLegends = matches.map(match => match.element).filter(el => lootWindow.contains(el));
+        boundElements = new Set(visibleLegends);
         lootWasVisible = true;
         missingTicks = 0;
 
@@ -6806,6 +7606,19 @@
           return;
         }
 
+        if ((state.settings.fallingStar || state.settings.itemZoomReveal) && state.settings.enabled) {
+          let stagger = 0;
+          for (const entry of matches) {
+            const key = identity(entry.candidate);
+            if (!meteorSeen.has(key) && lootWindow.contains(entry.element)) {
+              meteorSeen.add(key); launchMeteor(entry.candidate, stagger++ * 300);
+            }
+          }
+        }
+        for (const entry of matches) {
+          if (lootWindow.contains(entry.element)) { updateItemOrbit(entry.candidate, identity(entry.candidate)); updateExtraItem(entry.candidate, identity(entry.candidate)); }
+        }
+        setDimScreen(state.settings.dimScreen && state.settings.enabled);
         if (state.settings.screenFlash) {
           const flash = document.getElementById("lp-screen-flash");
 
@@ -6814,15 +7627,17 @@
           }
         }
 
-        showLootWindowGlow(lootWindow);
+        showLootWindowGlow(lootWindow, visibleLegends);
 
         if (state.settings.itemGlow) {
-          glowLootItemPersistent(item);
+          for (const el of state.activeGlowElements) if (!boundElements.has(el)) el.classList.remove("lp-loot-glow");
+          state.activeGlowElements.clear();
+          for (const el of visibleLegends) { el.classList.add("lp-loot-glow"); state.activeGlowElements.add(el); }
         }
 
         if (!state.__animationsSynced) {
           state.__animationsSynced = true;
-          requestAnimationFrame(() => restartLegendAnimationsTogether());
+          requestAnimationFrame(() => { if (state.lootEffectTimer !== null && state.__animationsSynced) restartLegendAnimationsTogether(); });
         }
 
         return;
@@ -6839,8 +7654,8 @@
       }
     };
 
-    update();
     state.lootEffectTimer = setInterval(update, 100);
+    update();
   }
 
   function flashScreenFor(durationMs) {
@@ -7391,6 +8206,8 @@
   }
 
   function destroy() {
+    setDimScreen(false);
+    document.getElementById("lp-dim-screen")?.remove();
     state.orbitSparksCleanup?.();
     stopCurrentLegendSound();
     removeTestLootWindow();
@@ -7398,6 +8215,7 @@
     clearInterval(state.timer);
     document.getElementById(`${ID}-styles`)?.remove();
     document.getElementById("lp-screen-flash")?.remove();
+    document.getElementById("lp-statistics")?.remove();
     document.getElementById("lp-settings")?.remove();
     document.getElementById("lp-mini-button")?.remove();
     delete pageWindow.LegendaryPulse;
@@ -7414,6 +8232,8 @@
     }
     if (typeof state.settings.burstAnimation !== "boolean") state.settings.burstAnimation = true;
     if (typeof state.settings.screenShake !== "boolean") state.settings.screenShake = true;
+    if (typeof state.settings.dimScreen !== "boolean") state.settings.dimScreen = true;
+    state.settings.dimScreenStrength = Math.max(0, Math.min(100, Math.round(Number.isFinite(Number(state.settings.dimScreenStrength ?? 40)) ? Number(state.settings.dimScreenStrength ?? 40) : 40)));
     if (typeof state.settings.screenCrack !== "boolean") state.settings.screenCrack = true;
     if (typeof state.settings.legendaryLightning !== "boolean") state.settings.legendaryLightning = true;
     state.settings.screenShakeStrength = Math.max(10, Math.min(200, Number(state.settings.screenShakeStrength ?? 100)));
@@ -7435,6 +8255,8 @@
     state.settings.glowSize = Math.max(40, Math.min(200, Number(state.settings.glowSize)));
     injectStyles();
     createUi();
+    lpRegisterCharacter();
+    setInterval(lpRegisterCharacter, 1500);
     initLootWindowActionWatcher();
     startOrbitSparks();
     updateCssVars();
