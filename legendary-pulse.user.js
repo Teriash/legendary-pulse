@@ -2,7 +2,7 @@
 // @name         Legendary Pulse
 // @namespace    https://margonem.pl/
 // @namespace    https://margonem.com/
-// @version      1.11.69
+// @version      1.11.70
 // @description  Notyfikator legend dla NI i SI
 // @author       Teriash
 // @updateURL    https://github.com/Teriash/legendary-pulse/raw/refs/heads/main/legendary-pulse.user.js
@@ -1253,7 +1253,7 @@
       const width=innerWidth,height=innerHeight;
       if (canvas.width!==width || canvas.height!==height) {canvas.width=width;canvas.height=height;}
       ctx.clearRect(0,0,width,height);
-      if (!active) return;
+      if (!active || state.lootEffectTimer === null) return;
       const targets=[];
       const add=(selector,kind) => {
         document.querySelectorAll(selector).forEach(el=>{
@@ -2444,6 +2444,9 @@
     if (!state.settings.enabled) return;
 
     const items = getLootItems();
+    if (state.lootEffectTimer !== null && !String(window.__lpCurrentLegendItem?.id ?? "").startsWith("lp-test-") && !items.some(candidate => isLegendary(candidate) && findExactLegendLootElement(candidate))) {
+      if (state.__lpBoundLootWindow) stopLootTimedEffects();
+    }
     const newLegendaries = [];
 
     for (const item of items) {
@@ -3442,6 +3445,7 @@
 
     hideLootWindowGlow();
     state.lootEffectDeadline = 0;
+    state.__lpBoundLootWindow = null;
     state.__animationsSynced = false;
     window.__lpCurrentLegendItem = null;
 
@@ -3531,6 +3535,8 @@
     window.__lpCurrentLegendItem = item;
 
     const startedAt = Date.now();
+    const mapIdentity = () => String(pageWindow.map?.id ?? pageWindow.g?.map?.id ?? pageWindow.Engine?.map?.d?.id ?? pageWindow.Engine?.map?.id ?? "");
+    const initialMap = mapIdentity();
     let legendWasVisible = false;
     let missingTicks = 0;
     let boundWindow = null;
@@ -3541,6 +3547,8 @@
 
     const update = () => {
       if (state.lootEffectTimer === null) return;
+      try {
+      if (!state.settings.enabled || (initialMap && mapIdentity() && initialMap !== mapIdentity())) { stopLootTimedEffects(); return; }
       const testItem = String(item?.id ?? item?.lootId ?? "").startsWith("lp-test-");
       const liveLegends = testItem ? [item] : getLootItems().filter(candidate => isLegendary(candidate) && ids.has(identity(candidate)));
       const matches = liveLegends.map(candidate => ({candidate, element: findExactLegendLootElement(candidate)})).filter(match => match.element);
@@ -3555,7 +3563,11 @@
 
       if (lootWindow && legendElement) {
         if (boundWindow && boundWindow !== lootWindow) { stopLootTimedEffects(); return; }
+        const rect = lootWindow.getBoundingClientRect();
+        const style = getComputedStyle(lootWindow);
+        if (!lootWindow.isConnected || !rect.width || !rect.height || style.visibility === "hidden" || style.display === "none" || parseLootRemainingMs(lootWindow) === 0) { stopLootTimedEffects(); return; }
         boundWindow = lootWindow;
+        state.__lpBoundLootWindow = lootWindow;
         const visibleLegends = matches.map(match => match.element).filter(el => lootWindow.contains(el));
         boundElements = new Set(visibleLegends);
         legendWasVisible = true;
@@ -3629,6 +3641,10 @@
 
       if (legendWasVisible ? missingTicks >= 2 : missingTicks >= 10) {
         stopLootTimedEffects();
+      }
+      } catch (error) {
+        stopLootTimedEffects();
+        console.warn("[Legendary Pulse] Przerwano efekty łupów:", error);
       }
     };
 
@@ -5724,7 +5740,7 @@
       const width=innerWidth,height=innerHeight;
       if (canvas.width!==width || canvas.height!==height) {canvas.width=width;canvas.height=height;}
       ctx.clearRect(0,0,width,height);
-      if (!active) return;
+      if (!active || state.lootEffectTimer === null) return;
       const targets=[];
       const add=(selector,kind) => {
         document.querySelectorAll(selector).forEach(el=>{
@@ -6814,6 +6830,9 @@
     if (!state.settings.enabled) return;
 
     const items = getLootItems();
+    if (state.lootEffectTimer !== null && !String(window.__lpCurrentLegendItem?.id ?? "").startsWith("lp-test-") && !items.some(candidate => isLegendary(candidate) && findExactLegendLootElement(candidate))) {
+      if (state.__lpBoundLootWindow) stopLootTimedEffects();
+    }
     const newLegendaries = [];
 
     for (const item of items) {
@@ -7822,6 +7841,7 @@
 
     hideLootWindowGlow();
     state.lootEffectDeadline = 0;
+    state.__lpBoundLootWindow = null;
     state.__animationsSynced = false;
     window.__lpCurrentLegendItem = null;
 
@@ -7919,6 +7939,8 @@
     window.__lpCurrentLegendItem = item;
 
     const startedAt = Date.now();
+    const mapIdentity = () => String(pageWindow.map?.id ?? pageWindow.g?.map?.id ?? pageWindow.Engine?.map?.d?.id ?? pageWindow.Engine?.map?.id ?? "");
+    const initialMap = mapIdentity();
     let lootWasVisible = false;
     let missingTicks = 0;
     let boundWindow = null;
@@ -7929,6 +7951,8 @@
 
     const update = () => {
       if (state.lootEffectTimer === null) return;
+      try {
+      if (!state.settings.enabled || (initialMap && mapIdentity() && initialMap !== mapIdentity())) { stopLootTimedEffects(); return; }
       const testItem = String(item?.id ?? item?.lootId ?? "").startsWith("lp-test-");
       const liveLegends = testItem ? [item] : getLootItems().filter(candidate => isLegendary(candidate) && ids.has(identity(candidate)));
       const matches = liveLegends.map(candidate => ({candidate, element: findExactLegendLootElement(candidate)})).filter(match => match.element);
@@ -7945,7 +7969,11 @@
 
       if (lootWindow && legendElement) {
         if (boundWindow && boundWindow !== lootWindow) { stopLootTimedEffects(); return; }
+        const rect = lootWindow.getBoundingClientRect();
+        const style = getComputedStyle(lootWindow);
+        if (!lootWindow.isConnected || !rect.width || !rect.height || style.visibility === "hidden" || style.display === "none" || parseLootRemainingMs(lootWindow) === 0) { stopLootTimedEffects(); return; }
         boundWindow = lootWindow;
+        state.__lpBoundLootWindow = lootWindow;
         const visibleLegends = matches.map(match => match.element).filter(el => lootWindow.contains(el));
         boundElements = new Set(visibleLegends);
         lootWasVisible = true;
@@ -8004,6 +8032,10 @@
 
       if (lootWasVisible ? missingTicks >= 2 : missingTicks >= 10) {
         stopLootTimedEffects();
+      }
+      } catch (error) {
+        stopLootTimedEffects();
+        console.warn("[Legendary Pulse] Przerwano efekty łupów:", error);
       }
     };
 
